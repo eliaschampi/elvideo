@@ -65,7 +65,7 @@ The agent runs these, and so can you.
 | `node elvideo/scripts/look.mjs <scene.html or film.mp4>` | What would a viewer notice, before and after rendering? | The same and Chromium |
 | `node elvideo/scripts/render.mjs <scene.html> [film.mp4]` | The film. `--draft` is quick, `--from` and `--to` give a piece, `--play` opens it live | ffmpeg and Chromium |
 
-Set `EL_FFMPEG` or `EL_BROWSER` when they live in an unusual place. Extracted frames stay in the system's cache folder, 8 GB at most, for three days.
+Set `EL_FFMPEG` or `EL_BROWSER` when they live in an unusual place. Extracted frames stay in the system's cache folder, 8 GB at most. Every run clears what nobody used in three days, and the folder can be deleted at any time.
 
 ### Measured
 
