@@ -1,0 +1,6 @@
+# Films and recordings stay on the computer of whoever makes them.
+*.mp4
+*.mov
+*.wav
+node_modules/
+.DS_Store

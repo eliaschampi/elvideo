@@ -1,0 +1,54 @@
+// What the mix does by itself: the same strength for every take, a steady voice, music that makes room, and a film as loud as phones expect.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { film, loudness, record, scene, strength } from './kit.mjs'
+
+const close = (actual, expected, room, message) => assert.ok(Math.abs(actual - expected) <= room, `${message}: ${actual.toFixed(1)}, expected ${expected} within ${room}`)
+const shot = (name, seconds, sound) => record(name, `color=gray:s=360x640:r=30:d=${seconds}`, `aevalsrc='${sound}':s=48000:d=${seconds}`)
+const page = (body) => `<main data-size="360x640" data-fps="30">${body}</main>`
+
+test('a film is as loud as phones expect, whether it was recorded low or loud', async () => {
+	await Promise.all([['low', 0.02], ['loud', 0.95]].map(async ([name, level]) => {
+		await shot(`${name}.mp4`, 4, `${level}*sin(2*PI*220*t)*(.6+.4*sin(2*PI*3*t))`)
+		const [integrated, peak] = await loudness(await film(scene(name, page(`<video src="${name}.mp4"></video>`))))
+		close(integrated, -14, 1, `${name} loudness`)
+		assert.ok(peak <= -1, `${name} peaks at ${peak} dB`)
+	}))
+})
+
+test('sharp hits never reach the ceiling', async () => {
+	await shot('hits.mp4', 4, '.9*exp(-60*mod(t,.8))*sin(2*PI*180*t)')
+	const [, peak] = await loudness(await film(scene('hits', page('<video src="hits.mp4"></video>'))))
+	assert.ok(peak <= -1, `${peak} dB`)
+})
+
+test('the noise of an empty room does not become a roar', async () => {
+	await shot('room.mp4', 3, '.004*(random(0)*2-1)')
+	const [integrated] = await loudness(await film(scene('room', page('<video src="room.mp4"></video>'))))
+	assert.ok(integrated < -20, `${integrated} LUFS`)
+})
+
+test('two takes from different distances come to the same strength', async () => {
+	await shot('near.mp4', 2, '.6*sin(2*PI*300*t)')
+	await shot('far.mp4', 2, '.04*sin(2*PI*300*t)')
+	const target = await film(scene('distances', page('<video src="near.mp4"></video><video src="far.mp4"></video>')))
+	close(await strength(target, 2.5, 3.8) - await strength(target, 0.2, 1.5), 0, 1.5, 'the far take next to the near one')
+})
+
+test('inside a take, quiet words come up and the room between them does not', async () => {
+	// Three seconds of a loud voice, two of the room, three of the same voice 14 dB lower.
+	await shot('words.mp4', 8, 'if(lt(t,3),.5*sin(2*PI*300*t),if(lt(t,5),.0025*sin(2*PI*300*t),.1*sin(2*PI*300*t)))')
+	const target = await film(scene('steady', page('<video src="words.mp4"></video>')))
+	const [loud, room, quiet] = await Promise.all([[0.8, 2.2], [3.8, 4.2], [5.8, 7.6]].map(([from, to]) => strength(target, from, to)))
+	assert.ok(loud - quiet < 6, `14 dB apart in the recording, ${(loud - quiet).toFixed(1)} in the film`)
+	assert.ok(loud - room > 30, `the room is ${(loud - room).toFixed(1)} dB under the voice`)
+})
+
+test('music goes down while somebody speaks and comes back', async () => {
+	await shot('talk.mp4', 6, 'if(between(t,2,4),.4*sin(2*PI*300*t),0)')
+	await shot('song.mp4', 6, '.3*sin(2*PI*2000*t)')
+	const target = await film(scene('duck', page('<video src="talk.mp4"></video><audio src="song.mp4" data-at="0" data-duck="12"></audio>')))
+	const [before, during, after] = await Promise.all([[0.3, 1.5], [2.5, 3.8], [5.2, 5.9]].map(([from, to]) => strength(target, from, to, 2000)))
+	close(before - during, 12, 3, 'how far the music goes down')
+	close(before - after, 0, 1.5, 'and how it comes back')
+})

@@ -1,0 +1,164 @@
+<!doctype html>
+<!-- Somebody sends it to the friend who has a cat and writes: "yours". -->
+<html lang="en">
+<meta charset="utf-8">
+<title>This mug survived</title>
+<script src="stage.js"></script>
+<style>
+:root { --enamel: #f7f6ef; --navy: #1f3f66; --tile: #a9c9bd; --crayon: #c5301c; --kraft: #c49a68; --dark: #22313a }
+main { background: var(--dark); color: var(--navy); font: 900 150px/1.02 Superclarendon, Rockwell, serif }
+#world { position: absolute; inset: 0 }
+
+/* A kitchen: glazed tiles, light from a window on the left, a table. */
+section, .half { --from: 0px; background:
+	linear-gradient(#0000 1390px, #d9a566 1390px 1400px, #bb8147 1400px 1474px, #6d4524 1474px 1486px, #0000 1486px) var(--from) 0 no-repeat,
+	linear-gradient(#0000 1390px, #35474b 1390px) no-repeat,
+	radial-gradient(120% 80% at 12% 10%, #fff7 0, #fff0 60%),
+	repeating-linear-gradient(#fff0 0 171px, #7fa596 171px 176px, #e3f3ec 176px 180px),
+	repeating-linear-gradient(90deg, #fff0 0 171px, #7fa596 171px 176px, #e3f3ec 176px 180px), var(--tile) }
+h1, h2 { position: absolute; left: 70px; right: 70px; text-wrap: balance }
+h1 { top: 215px }
+h2 { top: 545px; font-size: 124px; color: #b3372a }
+
+/* The one who survives. Every blow leaves a chip, and the crayon never comes off. */
+#mug { position: absolute; left: 330px; top: 985px; width: 440px; height: 420px; z-index: 5 }
+svg { overflow: visible }
+#mug > svg { transform-origin: 45% 100%; animation: hop .4s .34s, hop .38s .74s, hop .55s 1.12s, shiver 1.3s linear calc(var(--toddler) * 1s + .1s), hop .6s calc(var(--divorce) * 1s + 1.02s) }
+@keyframes hop { 0% { transform: none } 30% { transform: translateY(-62px) rotate(-7deg); animation-timing-function: ease-in } 72% { transform: rotate(3deg) } 100% { transform: none } }
+@keyframes shiver { 0%, 100% { transform: none } 12%, 44%, 76% { transform: rotate(-9deg) translateX(-14px) } 28%, 60%, 90% { transform: rotate(8deg) translateX(16px) } }
+
+.box { position: absolute; width: 430px; height: 300px; display: grid; place-items: center; background: linear-gradient(90deg, #0000 43%, #e9d9b5b0 43% 57%, #0000 57%), linear-gradient(#fff2, #0002), var(--kraft); color: #4b3319; font: 700 104px/1 "DIN Condensed", "Arial Narrow", sans-serif; text-transform: uppercase; box-shadow: inset 0 0 0 5px #8a653a, 0 18px 26px #0004; transform-origin: 50% 100%; animation: fall .34s cubic-bezier(.5, 0, 1, .6) var(--when) both, land .4s var(--drop) calc(var(--when) + .34s), leave .36s var(--leave) 2.42s forwards }
+@keyframes fall { from { translate: 0 var(--high, -1500px); rotate: var(--lean) } }
+@keyframes land { from { scale: 1.1 .78 } }
+@keyframes leave { to { transform: translateX(-1300px) rotate(-14deg) } }
+#moves h2 { animation: stamp .3s var(--snap) 1.12s both }
+@keyframes stamp { from { opacity: 0; scale: 1.5 } }
+
+#toddler h2 { font: 400 215px/1 "Marker Felt", "Comic Sans MS", cursive; color: var(--crayon); filter: url(#wax); top: 545px }
+#toddler .char { rotate: calc(sin(var(--i) * 2.4) * 11deg); translate: 0 calc(cos(var(--i) * 1.9) * 16px); animation: poke .12s calc(var(--i) * .07s + .06s) both }
+@keyframes poke { from { opacity: 0; scale: .4 } }
+#scribble { position: absolute; inset: 0; z-index: 4; filter: url(#wax); fill: none; stroke: var(--crayon); stroke-width: 27; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: draw 1.25s cubic-bezier(.3, .1, .6, 1) .12s both }
+@keyframes draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+
+/* A divorce tears the photograph, from the top. */
+#divorce { background: var(--dark) }
+.tear { position: absolute; inset: 0; transform-origin: 50% 78%; animation: open .3s cubic-bezier(.3, 0, .5, 1) .92s both, part .7s var(--glide) 1.2s forwards }
+.paper, .half { position: absolute; inset: 0 }
+.paper { background: #fbf8ee; animation: arrive .01s .92s both }
+@keyframes arrive { from { opacity: 0 } }
+@keyframes open { from { filter: drop-shadow(0 0 0 #0000) } to { filter: drop-shadow(0 20px 26px #0008); rotate: calc(var(--side) * 4.5deg) } }
+@keyframes part { to { translate: calc(var(--side) * 74px) 20px } }
+
+/* Then the cat. Slow, then slower, then gone. */
+#cat { --from: 210px }
+#cat h1 { animation: stamp .3s var(--glide) .1s both }
+#cat .mug { position: absolute; left: 380px; top: 985px; width: 440px; height: 420px; transform-origin: 16% 100%; animation: nudge 2.1s 2.2s both, tip 1s cubic-bezier(.55, 0, .9, .5) 4.3s forwards }
+@keyframes nudge { 0%, 28% { translate: 0 } 34%, 58% { translate: -62px } 64%, 88% { translate: -118px } 100% { translate: -196px } }
+@keyframes tip { from { translate: -196px } 30% { rotate: -38deg; translate: -230px 10px } to { rotate: -200deg; translate: -520px 1500px } }
+#paw { position: absolute; left: 812px; top: 1118px; width: 1100px; animation: reach .55s var(--glide) 1.35s both, press 2.1s 2.2s forwards, sorry .3s var(--leave) 5.95s forwards }
+@keyframes reach { from { transform: translateX(420px) } to { transform: translateX(26px) } }
+@keyframes press { 0% { transform: translateX(26px) } 20%, 28% { transform: none } 34% { transform: translateX(-62px) } 46%, 56% { transform: translateX(-40px) } 58% { transform: translateX(-62px) } 64% { transform: translateX(-118px) } 76%, 87% { transform: translateX(-100px) } 88% { transform: translateX(-118px) } 100% { transform: translateX(-196px) } }
+@keyframes sorry { from { transform: translateX(-196px) } to { transform: translateX(460px) } }
+#cat small { position: absolute; left: 250px; top: 1130px; font: 700 96px/1.05 "DIN Condensed", "Arial Narrow", sans-serif; animation: stamp .3s var(--glide) both }
+</style>
+
+<main data-size="1080x1920" data-fps="30" data-grain=".025">
+<div id="world">
+	<section id="moves" data-for="2.8">
+		<h1>This mug survived</h1>
+		<h2>three moves</h2>
+		<div class="box" data-sound="thud .34" style="left:26px;top:1090px;--when:0s;--high:-440px;--lean:-9deg">Move 1</div>
+		<div class="box" data-sound="thud .34" style="left:624px;top:1090px;--when:.4s;--lean:8deg">Move 2</div>
+		<div class="box" data-sound="thud .34 1.2" style="left:325px;top:790px;--when:.78s;--lean:-5deg">Move 3</div>
+	</section>
+	<section id="toddler" data-for="2.1">
+		<h1>This mug survived</h1>
+		<h2 data-split="chars">a toddler</h2>
+		<svg id="scribble" viewBox="0 0 1080 1920"><path pathLength="1" d="M90 860C300 760 420 900 250 960S60 880 260 1010 520 1180 380 1230 300 1050 520 1040 760 1200 600 1260 420 1130 640 1100 960 960 860 880 660 930 780 1080 1010 1290 880 1330 700 1230 900 1180 1040 1010 960 940"/></svg>
+	</section>
+	<section id="divorce" data-for="2.4">
+		<template id="photo"><h1>This mug survived</h1><h2>a divorce</h2></template>
+	</section>
+	<section id="cat" data-for="7.7">
+		<h1>Then we got a cat</h1>
+		<svg class="mug" viewBox="0 0 440 420"><use href="#cup"/><use href="#marks"/></svg>
+		<svg id="paw" viewBox="0 0 1100 230"><use href="#arm"/></svg>
+		<small data-at="5.6">One page of HTML.<br>No cat.</small>
+	</section>
+	<div id="mug" data-until="#cat"><svg viewBox="0 0 440 420"><use href="#cup"/>
+		<path data-at=".74" d="M58 44l34-6 16 17-22 20-26-9z" fill="#2a2320"/>
+		<path data-at="1.12" d="M262 372l26 5 9 26-31 8-16-19z" fill="#2a2320"/>
+		<g data-at="#toddler+.5"><use href="#wax-mark"/></g>
+		<path data-at="#divorce+1.05" d="M205 176l21-9 17 15-7 21-25 5-14-15z" fill="#2a2320"/>
+	</svg></div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+	<filter id="wax" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence baseFrequency=".09 .13" numOctaves="3" seed="8" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="17" result="d"/><feTurbulence baseFrequency=".5" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -7 4.6"/><feComposite in="d" operator="in"/></filter>
+	<linearGradient id="glaze"><stop stop-color="#d5dcd8"/><stop offset=".22" stop-color="#fff"/><stop offset=".62" stop-color="#f4f4ec"/><stop offset="1" stop-color="#bcc8c4"/></linearGradient>
+	<radialGradient id="soft"><stop stop-color="#0008"/><stop offset="1" stop-color="#0000"/></radialGradient>
+	<g id="cup">
+		<ellipse cx="190" cy="408" rx="235" ry="24" fill="url(#soft)"/>
+		<path d="M306 118C420 104 424 306 298 302" fill="none" stroke="#1f3f66" stroke-width="50"/><path d="M306 118C420 104 424 306 298 302" fill="none" stroke="#eef0ea" stroke-width="32"/>
+		<path d="M40 40H330L314 388Q312 410 290 410H80Q58 410 56 388Z" fill="url(#glaze)"/>
+		<path d="M57 380Q58 410 80 410H290Q312 410 313 380Q185 400 57 380Z" fill="#1f3f66" opacity=".16"/>
+		<rect x="30" y="24" width="310" height="28" rx="14" fill="#1f3f66"/><rect x="58" y="30" width="96" height="6" rx="3" fill="#fff8"/>
+	</g>
+	<g id="wax-mark" fill="none" stroke="#c5301c" stroke-width="13" stroke-linecap="round" filter="url(#wax)"><path d="M70 150C130 90 170 190 110 220S90 300 170 270 250 180 200 150 150 250 270 300"/></g>
+	<g id="marks"><use href="#wax-mark"/><path d="M58 44l34-6 16 17-22 20-26-9zM262 372l26 5 9 26-31 8-16-19zM205 176l21-9 17 15-7 21-25 5-14-15z" fill="#2a2320"/></g>
+	<g id="arm">
+		<path d="M96 34H1100V196H96Z" fill="#8b8f93"/><path d="M330 34l50 162h46l-50-162zM520 34l50 162h46l-50-162zM710 34l50 162h46l-50-162zM900 34l50 162h46l-50-162z" fill="#5f6468"/>
+		<path d="M250 26C120 10 4 30 4 115S120 220 250 204Q214 115 250 26Z" fill="#fbfaf5"/><path d="M8 88Q40 78 62 86M4 122Q40 118 66 122M12 158Q44 162 66 156" fill="none" stroke="#b9b4a8" stroke-width="8" stroke-linecap="round"/>
+	</g>
+</defs></svg>
+
+<script>
+// The torn edge: one crooked line, shared by both halves. The paper shows a little further than the picture.
+{
+	const photo = document.getElementById('photo')
+	const line = Array.from({ length: 41 }, (_, index) => [540 + (Math.random() - .5) * 46 + 30 * Math.sin(index / 5), index * 48])
+	for (const side of [-1, 1]) {
+		const edge = (room) => `polygon(${side < 0 ? '0 0' : '100% 0'}, ${line.map(([x, y]) => `${(x - side * room * (.4 + Math.random())).toFixed(1)}px ${y}px`).join(', ')}, ${side < 0 ? '0 100%' : '100% 100%'})`
+		const tear = Object.assign(document.createElement('div'), { className: 'tear' })
+		const [paper, half] = ['paper', 'half'].map((className) => Object.assign(document.createElement('div'), { className }))
+		tear.style.setProperty('--side', side)
+		paper.style.clipPath = edge(13)
+		half.style.clipPath = edge(side < 0 ? 3 : 0)
+		half.append(photo.content.cloneNode(true))
+		tear.append(paper, half)
+		photo.before(tear)
+	}
+}
+// The table answers every blow.
+stage.on((t) => {
+	const blow = (at, force) => (t < at ? 0 : force * Math.exp(-(t - at) * 11))
+	const force = blow(.34, 13) + blow(.74, 13) + blow(1.12, 22) + blow(stage.at('divorce') + 1.02, 9) + blow(stage.at('cat') + 5.02, 12)
+	document.getElementById('world').style.translate = force > .1 ? `${(force * Math.sin(t * 91)).toFixed(2)}px ${(force * Math.cos(t * 77)).toFixed(2)}px` : 'none'
+})
+stage.score((audio, out, { noise, shaped, tone, whoosh }) => {
+	const rub = (at, length, level, pitch, beat) => {
+		const hand = new GainNode(audio, { gain: 0 })
+		hand.gain.setValueCurveAtTime(Float32Array.from({ length: 90 }, (_, index) => level * Math.sin((Math.PI * index) / 89) ** .4 * (.25 + .75 * Math.abs(Math.sin(index * beat)))), at, length)
+		noise(audio, at, length).connect(new BiquadFilterNode(audio, { type: 'bandpass', frequency: pitch, Q: .8 })).connect(hand).connect(out)
+	}
+	const ring = (at, pitch, level, length) => [1, 2.63, 4.9].forEach((partial, index) => {
+		const body = tone(audio, 'sine', at, length)
+		body.frequency.value = pitch * partial
+		shaped(audio, body, out, level / (index + 1), at, length / (index + 1))
+	})
+	for (const at of [.35, .75, 1.13]) ring(at, 1180, .06, .35)
+	whoosh(audio, out, 2.6)
+	rub(stage.at('toddler') + .12, 1.25, .34, 2600, .62)
+	rub(stage.at('divorce') + .9, .5, .75, 3800, 1.7)
+	ring(stage.at('divorce') + 1.32, 1180, .07, .4)
+	const cat = stage.at('cat')
+	for (const at of [2.64, 3.5, 4.06]) { ring(cat + at, 1320, .045, .25); rub(cat + at, .13, .2, 900, .3) }
+	// A kitchen clock, until something happens.
+	for (let beat = 0; beat < 15; beat++) if (beat < 9 || beat > 12) ring(cat + .5 + beat / 2, beat % 2 ? 2350 : 2800, .02, .05)
+	// It lands out of the picture.
+	shaped(audio, noise(audio, cat + 5.02, .3).connect(new BiquadFilterNode(audio, { type: 'highpass', frequency: 1500 })), out, .5, cat + 5.02, .22)
+	for (const [late, pitch, level] of [[0, 940, .3], [.05, 1730, .2], [.13, 1240, .16], [.24, 2210, .1], [.38, 1520, .07], [.6, 1890, .04]]) ring(cat + 5.02 + late, pitch, level, .5)
+})
+</script>
+</main>
+</html>
