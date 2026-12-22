@@ -18,7 +18,7 @@ That film is [one page of HTML](examples/mug.html). No camera, no template, no r
 
 Node 22, ffmpeg and Chromium 157 or later: Chrome, Brave, Edge, Helium. There is nothing to install with npm and no account to open. ffmpeg can be the one inside [LosslessCut](https://github.com/mifi/lossless-cut).
 
-Speech, faces and cutouts use what macOS 26 already has, on your computer and for free. The rest is written for Linux too, with the words of each recording in a JSON file, but nobody has tried it there yet.
+Speech, faces and cutouts use what macOS 26 already has, on your computer and for free. The rest also works on Linux, where the checks of this repository run: give the words of each recording in a JSON file.
 
 ## Install
 
