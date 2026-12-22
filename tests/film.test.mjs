@@ -12,13 +12,18 @@ test('colors of the page and of the footage survive', async () => {
 	const path = scene('colors', `<main data-size="720x960" data-fps="30"><section data-for="1"><video src="${clip}" data-for="1" muted style="width:360px;height:960px;object-fit:fill"></video>
 		${colors.map((color, index) => `<i style="position:absolute;left:360px;top:${index * 160}px;width:360px;height:160px;background:#${color}"></i>`).join('')}</section></main>`)
 	const target = await film(path)
+	const apart = []
 	for (const [index, color] of colors.entries()) {
-		const wanted = [0, 2, 4].map((place) => parseInt(color.slice(place, place + 2), 16))
+		const at = (x) => [x + 80, index * 160 + 50, 200, 60]
+		// Footage has to match its recording, which is already some levels away from the color it was made from.
+		const wanted = { page: [0, 2, 4].map((place) => parseInt(color.slice(place, place + 2), 16)), footage: await patch(clip, 10, at(0)) }
 		for (const [name, x] of [['footage', 0], ['page', 360]]) {
-			const seen = await patch(target, 10, [x + 80, index * 160 + 50, 200, 60])
-			seen.forEach((value, channel) => close(value, wanted[channel], 4, `${name} #${color} channel ${channel}`))
+			const seen = await patch(target, 10, at(x))
+			apart.push([name, color, seen.map((value, channel) => value - wanted[name][channel])])
 		}
 	}
+	const worst = (name) => Math.max(...apart.filter(([kind]) => kind === name).flatMap(([, , gaps]) => gaps.map(Math.abs)))
+	assert.ok(worst('footage') <= 3 && worst('page') <= 2, apart.map(([name, color, gaps]) => `${name} #${color} ${gaps.join(' ')}`).join('\n'))
 })
 
 test('picture and sound of a cut stay together', async () => {

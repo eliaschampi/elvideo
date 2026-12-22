@@ -30,12 +30,17 @@ test('each defect of a text is named, once, on its element', { concurrency: 3 },
 })
 
 test('a scene in order has no leads, even when it is quiet', async () => {
-	const good = `<style>@keyframes go{to{transform:translateX(900px)}}i{position:absolute;top:400px;width:90px;height:90px;background:#a5361f;animation:go 2s linear both}</style>
+	const good = `<style>@keyframes go{to{transform:translateX(600px)}}i{position:absolute;top:400px;width:420px;height:420px;background:#a5361f;animation:go 2s linear both}</style>
 		<section data-for="2"><p data-sound="bell .9 .1">Año en pie</p><p aria-hidden="true" style="font-size:20px;top:1800px">decoration</p><i data-sound="bell 0 .1"></i></section>`
 	assert.deepEqual(await look(scene('good', page(good))), [])
 	// The same words twice in one place are one text drawn in two halves.
 	const halves = [0, 50].map((side) => `<div style="position:absolute;inset:0;clip-path:inset(0 ${50 - side}% 0 ${side}%)"><p>Año en pie</p></div>`).join('')
 	assert.deepEqual((await look(scene('halves', page(`<section data-for="2">${halves}</section>`)))).filter((line) => line.includes('on top of')), [])
+})
+
+test('an opening with nothing in it is told, because it is the picture people see first', async () => {
+	const late = '<style>p{animation:on .2s 1s both}@keyframes on{from{opacity:0}}</style><section data-for="2"><p>Año en pie</p></section>'
+	assert.ok((await look(scene('late', page(late)))).some((line) => /^- 0\.0 s {2}the first frame is almost empty/.test(line)))
 })
 
 test('a finished film is measured as a file', async () => {
