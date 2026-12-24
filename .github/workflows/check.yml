@@ -6,6 +6,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The scripts ask for Node 22; test that floor. The runner image brings Chrome.
@@ -14,6 +18,6 @@ jobs:
           node-version: "22"
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
       - run: google-chrome --version && ffmpeg -hide_banner -version | head -1
-      # Without a graphics card every frame is drawn by the processor, so one file at a time.
-      - run: node --test --test-concurrency=1
+      # Without a graphics card every frame is drawn by the processor, so one file at a time on each of three machines.
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.part }}/3
       - run: bash -n install.sh
