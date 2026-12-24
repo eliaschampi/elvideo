@@ -232,6 +232,31 @@ export async function listen(file, ...filters) {
 	return new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + stdout.length))
 }
 
+// A supplied transcript can match perfectly while its track contains only zeros.
+export async function audible(file) {
+	const { stderr } = await run(tool('ffmpeg'), ['-hide_banner', '-nostats', '-xerror', '-i', file, '-map', '0:a:0', '-af', 'astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'])
+	const peak = stderr.match(/Peak level dB: (-?[\d.]+|-inf)(?![\s\S]*Peak level dB:)/)?.[1]
+	if (!peak) raise('could not measure the recording')
+	return peak !== '-inf'
+}
+
+/** Imported times are shared by the voice check and the scene. */
+export function wordTimes(file, seconds = Infinity) {
+	const expected = 'expected word times in order as [[start, end, "word"], ...] in seconds'
+	const info = statSync(file, { throwIfNoEntry: false })
+	if (!info?.isFile() || info.size > 4 * 1024 ** 2) raise('supply a word times file up to 4 MiB')
+	let list
+	try {
+		list = JSON.parse(readFileSync(file, 'utf8'))
+	} catch (error) {
+		if (error instanceof SyntaxError) raise(expected)
+		throw error
+	}
+	if (!Array.isArray(list) || !list.every((word, index) => Array.isArray(word) && Number.isFinite(word[0]) && word[0] >= 0 && Number.isFinite(word[1]) && word[1] >= word[0] && typeof word[2] === 'string' && (!index || word[0] >= list[index - 1][0]))) raise(expected)
+	if (list.some(([, end]) => end > seconds + .05)) raise('supplied word times extend past the recording')
+	return list
+}
+
 /** Every spoken word of a recording as [start, end, word, confidence]. Kept, so a second question costs nothing. */
 export async function words(file, language) {
 	const folder = await once('words', digest('v3', identity(file), language), async (draft) => {

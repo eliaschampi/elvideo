@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const read = (path) => readFileSync(join(ROOT, path), 'utf8')
 const files = readdirSync(ROOT, { recursive: true }).filter((path) => !/^(\.git|node_modules)(\/|$)/.test(path) && statSync(join(ROOT, path)).isFile())
+const installed = files.filter(path => path.startsWith('elvideo/') && basename(path) !== '.DS_Store')
 const pages = files.filter((path) => path.endsWith('.md'))
 const references = files.filter((path) => path.startsWith('elvideo/references/'))
 const entry = read('elvideo/SKILL.md')
@@ -18,6 +19,12 @@ test('the contract and its references stay inside their budget', () => {
 	const size = (path) => statSync(join(ROOT, path)).size
 	assert.ok(size('elvideo/SKILL.md') <= 3000, `SKILL.md has ${size('elvideo/SKILL.md')} bytes`)
 	assert.ok(size('elvideo/SKILL.md') + size('elvideo/references/guion.md') <= 7000)
+	for (const route of ['sound', 'cut', 'delivery']) {
+		const bytes = size('elvideo/SKILL.md') + size(`elvideo/references/${route}.md`)
+		assert.ok(bytes <= 7500, `${route} route has ${bytes} bytes`)
+	}
+	const packageBytes = installed.reduce((bytes, path) => bytes + size(path), 0)
+	assert.ok(packageBytes <= 256 * 1024, `installed skill has ${packageBytes} bytes`)
 	const sizes = references.map(size).sort((one, two) => two - one)
 	assert.ok(sizes[0] <= 8500)
 	assert.ok(size('elvideo/SKILL.md') + sizes[0] + sizes[1] + sizes[2] <= 20000)
@@ -30,7 +37,7 @@ test('the metadata is what each agent expects', () => {
 	assert.ok(field('description').length > 80 && field('description').length <= 1024 && !field('description').includes(': '))
 	const compatibility = head.match(/^  compatibility: "(.+)"$/m)?.[1]
 	assert.ok(compatibility?.length <= 500 && compatibility.includes('Node 22'))
-	assert.match(head, /^  version: "0\.2\.0"$/m)
+	assert.match(head, /^  version: "0\.3\.0"$/m)
 	const openai = read('elvideo/agents/openai.yaml')
 	const [, short] = openai.match(/^ {2}short_description: "(.*)"$/m)
 	assert.ok(short.length >= 25 && short.length <= 64, `${short.length} characters`)
@@ -73,6 +80,10 @@ test('what the references promise exists in the stage', () => {
 
 test('nothing of somebody\'s computer travels in the package', () => {
 	for (const path of files) {
+		assert.ok(!/^elvideo\/(?:.*\/)?(?:\.env(?:\..*)?|env)$/.test(path), `private configuration in ${path}`)
+		if (installed.includes(path)) {
+			assert.ok(!/(?:AIza|AQ\.)[A-Za-z0-9_-]{30,}/.test(read(path)), `possible Google key in ${path}`)
+		}
 		assert.ok(!/\.(mp4|mov|wav|m4a|mp3)$/i.test(path) || execFileSync('git', ['-C', ROOT, 'check-ignore', path], { encoding: 'utf8' }), `${path} is a recording`)
 		if (['.md', '.mjs', '.js', '.html', '.swift', '.yaml', '.yml', '.sh'].includes(extname(path))) assert.doesNotMatch(read(path), /\/Users\/\w|\/home\/\w+\/|[\w.]+@(gmail|outlook|hotmail)\./, path)
 	}

@@ -57,10 +57,9 @@ main { background: #22302a; color: #f4efe2; font: 800 92px/1.1 "Avenir Next", sa
 
 ## Shape
 
-1. Drop the greeting. Start on the sentence with the most tension, even if it happened later, and then tell it in order.
-2. Take out pauses longer than about a third of a second, false starts and what the picture already says. Leave one pause on purpose, before the turn.
-3. Keep the speaker's rhythm. When every breath is gone, a person sounds like an advertisement.
-4. Watch the meaning (F7). A trimmed "no" turns a sentence around. After rendering, `look.mjs film.mp4` prints what a machine hears: compare it with the script word by word.
+- Start on a question, gesture or piece of evidence the viewer can understand in context. Keep the original order when sequence affects meaning.
+- Trim a pause if it stalls the thought. Keep it when the hesitation or reaction carries the answer. Check both sides of every tight cut for a lost consonant.
+- A missing "no" reverses the claim (F7). Compare the speech in the exported MP4 with the agreed cut. With a written guion, `voice.mjs guion.txt film.mp4 --brief` gives the exact places to check. [Sound](sound.md)
 
 ## Captions
 

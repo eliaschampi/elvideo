@@ -1,12 +1,31 @@
 # Sound
 
+## Choose the source
+
+- Keep supplied speech and intentional quiet. Use existing music only from uploads or an authorized library. If a file is missing, ask for that file or access. Keep working on the picture.
+- Inspect known wordless files with `takes.mjs bed.mp3 hit.wav --no-speech --brief`. For dialogue or interviews use [Cut](cut.md). Keep the original sound on a clip unless the edit calls for a replacement.
+- For new speech, effects, ambience or instrumental music, use Sound (`audiogen:generate-audio`) if available and authorized (F9, F10). Generate dry speech separately. Give effects a source, perspective and time of contact. Match music to the measured cut. Keep each result as a local file. If unavailable, omit that layer and suggest adding Sound only for requested audio. Never compose music in code or switch providers after a failure.
+- Use another generator only when explicitly requested. Keep macOS test voices out of deliverables unless licensed for that use.
+
 ## Voice
 
-Keep the original delivery when it matters. For a new recording, give the speaker short lines and leave a pause before the turn. For a requested synthetic voice use an authorized tool and a voice cleared for the intended use. Confirm before saving or cloning a voice, spending or uploading. The skill itself accepts local files.
+```sh
+node scripts/voice.mjs guion.txt
+node scripts/voice.mjs guion.txt voz.m4a --language es --brief
+node scripts/start.mjs guion.txt scene.html --voice voz.m4a --music bed.wav
+```
 
-Use `start.mjs guion.txt scene.html --voice voice.wav --language es`. Add `--words words.json` for word times supplied as `[[0.2,0.5,"Hola"],…]`. The written script controls spelling. Listen at reported mismatches. A cut that loses a syllable may still produce a plausible transcript.
+Use the edited `scene.html` as the script after changes. Exit 1 flags silence or differences. Exit 2 means the check failed. Listen before changing anything.
 
-Keep macOS `say` out of client deliverables unless the applicable voice license explicitly covers that use. A test fixture grants no rights for publication.
+With local transcription, `--save-words times.json` saves a match for reuse. Else supply `[[0.2,0.5,"Hola"]]`. Pass `--words times.json` to the starter or check. Supplied times test text and digital silence only. Check the MP4 with its own transcript and by ear.
+
+If a word reaches the cut, listen to its release. For a fixed length, move spare quiet to the end if the earlier pause can afford it. Retain the take and update timings after edits.
+
+### Only when Gemini TTS is requested
+
+`voice.mjs guion.txt --gemini Kore --style "calm and close"` previews text, style and cost locally. Check the project tier and quota. Google may review free input. Only with authorization for that text and any charges (F10), repeat with `--send`. One request writes a new numbered WAV. Check it as above. On a timeout check usage before another take.
+
+Use `GEMINI_API_KEY` or a private `elvideo/env` file under `$XDG_CONFIG_HOME` (default `~/.config`), mode 600. Never print a key or ask for one in chat.
 
 ## Mix
 
@@ -20,30 +39,9 @@ The mixer filters rumble on voices, evens levels and rides changes in volume. Th
 | `<audio src="bed.wav" data-duck="12">` | A cleared bed, lowered by 12 dB under speech |
 | `<audio src="hit.wav" data-at="#turn" data-duck="0">` | An isolated effect on the cut, outside the speech processor |
 
-`data-sound="thud .34 .8"` on an element plays a made sound .34 s after it starts, at .8 of its level. The made sounds are `tick`, `pop`, `thud`, `snap`, `whoosh`, `rise` and `bell`. They follow their element. Keep quiet where it sets up an impact.
+Use `data-duck="0"` on effects so they never become captions. A bed stops with the picture or when the source runs out. Keep its ending intentional.
 
-## A bed made in code
-
-`stage.score(write, 10)` writes music with Web Audio over the whole film and lowers it by 10 dB under speech. `pad(audio, out, second, length, notes, level)` holds a chord that fades into the next one, with 60 as the middle C. The made sounds take `(audio, out, second)`, and `bell` a note too: choose one of the chord. Others are built with `shaped(audio, source, out, level, second, length)`, a blow that dies away, over `tone(audio, 'sine', second, length)` or `noise(audio, second, length)`. `sample(src, from, length)` reads a recording. With `data-loop` on `main`, what still rings at the end sounds over the beginning.
-
-```html
-<style>
-main { background: #ff5a36 }
-#sun { position: absolute; left: 340px; top: 700px; width: 400px; height: 400px; border-radius: 50%; background: #ffe14d }
-</style>
-<main data-size="1080x1920" data-fps="30" data-seconds="8" data-loop>
-	<div id="sun"></div>
-	<script>
-	stage.on((t) => { sun.style.scale = 1 + .3 * Math.sin(t * Math.PI / 2) })
-	stage.score((audio, out, { pad, bell }) => {
-		for (const [bar, notes] of [[45, 52, 57, 60], [41, 48, 57, 64]].entries()) pad(audio, out, bar * 4, 4, notes)
-		bell(audio, out, 4, 72)
-	}, 10)
-	</script>
-</main>
-```
-
-Chords change where the picture changes. A bed that nobody has heard is a guess: say so, or ask who can listen.
+When editing existing cues or explicitly asked for procedural effects, `data-sound="thud .34 .8"` starts .34 s after the element at .8 level. The made sounds are `tick`, `pop`, `thud`, `snap`, `whoosh`, `rise` and `bell`. They follow their element.
 
 ## Lead the cut
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Make an editable first pass from the script. Only stage.js interprets the beats.
+// Make an editable first pass. Preserve the script for the shared guion reader.
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { raise } from './lib/machine.mjs'
+import { probe, raise, wordTimes } from './lib/machine.mjs'
 
 // Left alone, every agent walks into the same film. The words of the guion choose a different corner for each one.
 const DECK = [
@@ -21,10 +21,10 @@ function deal(text) {
 	return DECK.map((cards, row) => cards[(next(row + 1) >>> 8) % cards.length])
 }
 
-const usage = 'usage: node start.mjs guion.txt [scene.html] [--voice take.wav] [--words words.json] [--language es] [--size 1080x1920] [--fps 30]'
+const usage = 'usage: node start.mjs guion.txt [scene.html] [--voice take.wav] [--music bed.wav] [--words words.json] [--language es] [--size 1080x1920] [--fps 30]'
 try {
 	const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-		voice: { type: 'string' }, words: { type: 'string' }, language: { type: 'string', default: 'es' },
+		voice: { type: 'string' }, music: { type: 'string' }, words: { type: 'string' }, language: { type: 'string', default: 'es' },
 		size: { type: 'string', default: '1080x1920' }, fps: { type: 'string', default: '30' }, help: { type: 'boolean' },
 	} })
 	if (values.help) { console.log(usage); process.exit() }
@@ -32,7 +32,7 @@ try {
 	if (!input || positionals.length > 2) raise(usage)
 	const file = resolve(output ?? input.slice(0, input.length - extname(input).length) + '.html')
 	if (!/\.html?$/i.test(file)) raise('give the scene a .html filename')
-	const { voice, words, size, fps, language } = values
+	const { voice, music, words, size, fps, language } = values
 	if (words && !voice) raise('--words needs --voice')
 	if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(language)) raise('use a language such as es or en-US')
 	if (!/^\d+x\d+$/.test(size) || !size.split('x').every(n => n >= 128 && n <= 7680 && n % 4 === 0)) raise('use dimensions from 128 to 7680, both multiples of four, e.g. 1080x1920')
@@ -42,7 +42,22 @@ try {
 		return encodeURI(relative(dirname(file), resolve(name))).replaceAll('&', '%26')
 	}
 	if (words && !words.endsWith('.json')) raise('--words needs a .json file')
-	const audio = voice ? `<audio data-voice src="${path(voice)}"${words ? ` data-words="${path(words)}"` : ''}></audio>` : ''
+	const tracks = []
+	const labels = []
+	for (const [role, source] of Object.entries({ voice, music })) {
+		if (source === undefined) continue
+		const src = path(source)
+		const info = await probe(resolve(source))
+		if (!info.sound) raise(`--${role} needs a file with audio`)
+		if (role === 'voice') {
+			if (words) wordTimes(words, info.seconds)
+			tracks.push(`<audio data-voice src="${src}"${words ? ` data-words="${path(words)}"` : ''}></audio>`)
+			labels.push(words ? 'supplied word times' : 'local voice alignment')
+		} else {
+			tracks.push(`<audio data-duck="12" src="${src}"></audio>`)
+			labels.push('music')
+		}
+	}
 	const script = readFileSync(input, 'utf8').trim()
 	if (!script) raise('write one short line per beat')
 	if (/<\/script|<!--/i.test(script)) raise('remove the script tag or HTML comment from the guion')
@@ -50,12 +65,12 @@ try {
 <html lang="${language}">
 <meta charset="utf-8">
 <!-- direction
-1 who sends it to whom, with what words:
-2 what anyone would make, and this is not:
-3 the event, one thing and a verb that cannot be undone:
-4 its matter, and how light hits it:
-5 two colors that own the frame:
-6 the last frame:
+Who is watching and what can they see for themselves?
+Which detail belongs only to this subject?
+What is already happening in frame zero?
+Which word, gesture or silence changes the picture?
+Where do the material, light and type come from?
+What trace remains at the end?
 -->
 <script src="stage.js"></script>
 <style>
@@ -68,13 +83,13 @@ h1 { position: absolute; inset: 14% 13% 52% 8%; font: 800 15cqmin/1 system-ui, s
 <script type="text/guion">
 ${script}
 </script>
-${audio}
+${tracks.join('\n')}
 <template data-each="rehearsal"><h1 data-line data-fit></h1><p data-note data-fit aria-hidden="true"></p></template>
 </main>
 </html>
 `
 	writeFileSync(file, scene, { flag: 'wx' })
-	console.log(`${file}\n${size} · ${fps} fps · ${voice ? words ? 'supplied word times' : 'local voice alignment' : 'silent'} · gray rehearsal, edit the guion inside it\nIf the brief leaves the look open: ${deal(script).join(' · ')}`)
+	console.log(`${file}\n${size} · ${fps} fps · ${labels.join(' + ') || 'silent'} · gray rehearsal, edit the guion inside it\nIf the brief leaves the look open: ${deal(script).join(' · ')}`)
 } catch (error) {
 	console.error(`start: ${error.code === 'EEXIST' ? 'scene already exists. Edit it or choose another name' : error.message}`)
 	process.exitCode = 2

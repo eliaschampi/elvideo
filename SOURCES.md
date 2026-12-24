@@ -1,6 +1,17 @@
 # Sources and design decisions
 
-The implementation and examples are original. These references informed the design. No external engine or animation pack ships with the skill.
+These references and the supplied voice patch informed the design. No external engine or animation pack ships with the skill.
+
+## Voice, recordings and handoff in 0.3.0
+
+| Source | Decision |
+| --- | --- |
+| Supplied `elvideo-voz.txt` proposal | Adapt its Spanish number rules, comparison cases and single-speaker request. Use the stage parser for both readings. Select a specific recording so another download cannot become the voice. Separate approval, generation and checking so a transcript failure never costs another take. |
+| [Gemini single-speaker REST](https://ai.google.dev/gemini-api/docs/generate-content/speech-generation) and [model card](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-tts) | Pin the v1beta origin. Put style outside the reading. Require a complete unary WAV. The service limits are 8,192 input and 16,384 output tokens. |
+| [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash-tts) checked 24 December 2026 | Standard USD per million input and audio tokens are 0.50 and 9 through 2026, then 1 and 18 from January 2027. At 25 audio tokens/s, budget 20 seconds plus 1.2 seconds per word up to the service limit. Recheck on price changes. The estimate cannot establish the actual tier. |
+| [Gemini key guidance](https://ai.google.dev/gemini-api/docs/api-key#security) | Environment first. A scoped per-user environment file also works for agents launched without the shell. No project key lookup, base URL override, redirects or provider error bodies. |
+| Installed Sound skill and DaVinci Resolve Studio 21.1.1 scripting API | Let the host provide optional tools. Separate dry speech from effects and music. Identify the project and bin before import and verify the returned paths. |
+| Local `Documents/elskill` 0.10.1 | Measure the actual routes, keep rule IDs stable and exercise each CLI through its public command with isolated provider responses. |
 
 ## What changed in 0.2.0
 

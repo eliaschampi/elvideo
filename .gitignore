@@ -2,5 +2,14 @@
 *.mp4
 *.mov
 *.wav
+*.m4a
+*.mp3
+*.aac
+*.aiff
+*.ogg
+*.opus
+*.flac
+.env
+.env.*
 node_modules/
 .DS_Store

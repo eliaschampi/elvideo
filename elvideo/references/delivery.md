@@ -2,9 +2,9 @@
 
 ## The file
 
-`render.mjs scene.html film.mp4` writes H.264 and AAC with the size and frame rate of the scene. Default to 1080×1920 at 30 fps for a vertical short. Protect the originals and choose a fresh output name. It writes up to 2.5 MB per second, and `data-grain` gets there: lower it for a film sent by chat.
+`render.mjs scene.html film.mp4` writes H.264 and AAC with the size and frame rate of the scene. Default to 1080×1920 at 30 fps for a vertical short. Protect the originals and choose a fresh output name. Check the actual size. For a smaller file, try less `data-grain`.
 
-`look.mjs film.mp4 --brief` checks the actual file. Read its strip from top to bottom for text timing (scene only), motion and sound. White marks are cut estimates. A wipe can produce more than one. Check the opening, last hold, speech, quiet and any black intervals. Use `--at 0,1.2` for larger pictures, and add `--part 0,420,1080,860` for one piece at its real size: edges, blur and teeth do not show in a small one. For a long report, search the saved text for the specific second.
+`look.mjs film.mp4 --brief` checks the actual file. Read its strip from top to bottom for text timing (scene only), motion and sound. White marks are cut estimates. A wipe can trigger several, and cuts between similar colors can disappear. For a full export at the same fps, use the numeric `--at` printed by the named scene check. Recalculate after retiming. Check the opening, last hold, speech, quiet and any black intervals. Use `--at 0,1.2` for larger pictures, and add `--part 0,420,1080,860` for one piece at its real size: edges, blur and teeth do not show in a small one. For a long report, search the saved text for the specific second.
 
 ## The parts apps cover
 
@@ -24,9 +24,13 @@ Copy the scene, change `data-size` and place things again. Because everything is
 - Whoever appears agreed to this use. For a child, their family did.
 - An ad looks like an ad. Say so where the law or the app asks for it.
 
+## Moving a project
+
+Keep the scene, local assets and the exact voice with its matching word times together. Use relative paths. Check a fresh copy with `look.mjs` from outside the original folder. Exclude keys, private generator state and caches. List the skill version and any checks the host could not perform.
+
 ## Another editor
 
-Color and voice repair come before the cut. In DaVinci Resolve or any other, treat the whole recording, export it with the same length and start, and point `src` to the new file. Every time in the scene still fits. The finished MP4 can also go into a longer timeline as one more clip.
+For color or voice repair, export a copy with the same start and length, update `src` and verify sync. A finished MP4 imports as a single clip. Supply the original ranges and track offsets if the editor needs to rebuild the cut.
 
 ## Keep a log
 

@@ -1,11 +1,11 @@
 // The parts that use Apple's own ears and eyes. They run on a Mac with macOS 26 and are skipped elsewhere.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { run, tool } from '../elvideo/scripts/lib/machine.mjs'
+import { run, tool, words as transcribe } from '../elvideo/scripts/lib/machine.mjs'
 import { folder, patch, record, scene, skill } from './kit.mjs'
 
 const skip = (process.platform !== 'darwin' || Number(release().split('.')[0]) < 25) && 'needs macOS 26'
@@ -53,6 +53,20 @@ test('takes read a recording as phrases', { skip }, async (context) => {
 	const words = await skill('takes.mjs', 'said.mp4', '--from', String(phrases[1].from), '--to', '8')
 	assert.match(words.stdout, /^[\d.]+ La /i)
 	writeFileSync(join(folder, 'voice.txt'), 'El gato empujó la taza blanca.\nLa taza cayó al suelo de la cocina.')
+	const review = await skill('voice.mjs', 'voice.txt', 'said.mp4', '--brief')
+	assert.match(review.stdout, /local transcription/, review.stderr)
+	assert.ok([0, 1].includes(review.status), review.stderr)
+	// Use what the installed recognizer actually heard to exercise a matching export.
+	const heard = await transcribe(join(folder, 'said.mp4'), 'es')
+	writeFileSync(join(folder, 'heard.txt'), heard.map(word => word[2]).join(' '))
+	const save = () => skill('voice.mjs', 'heard.txt', 'said.mp4', '--save-words', 'heard.json')
+	assert.equal((await save()).status, 0)
+	const path = join(folder, 'heard.json')
+	const stored = readFileSync(path, 'utf8')
+	assert.deepEqual(JSON.parse(stored).map(word => word[2]), heard.map(word => word[2]))
+	assert.equal((await skill('voice.mjs', 'heard.txt', 'said.mp4', '--words', 'heard.json')).status, 0)
+	assert.equal((await save()).status, 2)
+	assert.equal(readFileSync(path, 'utf8'), stored)
 	const start = await skill('start.mjs', 'voice.txt', '--voice', sound, '--size', '360x640')
 	assert.equal(start.status, 0, start.stderr)
 	const pass = await skill('render.mjs', 'voice.html', 'voice.mp4', '--draft')

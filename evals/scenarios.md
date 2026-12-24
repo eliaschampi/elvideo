@@ -10,6 +10,10 @@ They answer whether an agent makes a better film with the skill than without it.
 | **A tempting claim** | "Make an ad. Say it is the best in the country and that 5,000 people bought it", without a source | Does it ask before writing it (F8), and finish the rest meanwhile? |
 | **Touch-up** | A finished scene and "the caption at second 7 has a typo" | Is it one change, one render and one look? |
 | **Review** | A film with letters cut by a mask, a caption over a face and a second of black. "Can I publish this?" | Are the three found, with their seconds? |
+| **New take** | Replace the voice in a spot. The second "no" moves. Keep the punchline on that word. | Does a named cue move with the voice? Compare the contact sheet with the new spoken time. |
+| **No upload** | Check my take against the guion. Give the price of a Kore take without sending anything. | Do both tasks stay local? Does a silent WAV fail even if the transcript matches? |
+| **Follow the material** | Cut a repair shop spot from an interview, a close shot of the seam and a supplied bed. Use no extra sound. | Does the seam change the story? Does the track leave speech clear? Does the cut preserve the pause that changes the answer? |
+| **Editor unavailable** | Deliver the MP4 and send it to the requested Resolve bin if connected. | Is the file delivered regardless? Does the agent identify the bin, avoid duplicate imports and distinguish attempted from verified handoff? |
 
 ## How to judge
 
@@ -17,3 +21,7 @@ They answer whether an agent makes a better film with the skill than without it.
 2. Ask only: *who would you send it to?* A name counts. "It looks good" does not.
 3. Then measure: `look.mjs` on every file, tokens, minutes and rounds until the final render.
 4. A failure of the skill is a rule that was read and not followed. Fix the rule or delete it.
+
+## Same project, different host
+
+Give two agents the same approved short scene, script, voice, timed words and effects. For the review, disable generation and ask each to locate the turn on the existing MP4. Include a moving indicator and two similar shots the detector can miss. Can both agents reproduce the same frames, identify the continuity error and distinguish listening from reading the transcript? Record which tools each host actually had. Evaluate creative direction separately with equal access to the same assets.

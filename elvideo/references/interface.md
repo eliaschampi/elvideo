@@ -1,12 +1,11 @@
 # Interface
 
-For an app, a website, a component library or anything made of glass. The interface is the place where something happens. It is not the event.
+For a product demo, pick the action a viewer should be able to repeat and the visible proof it worked.
 
-1. **Build the one screen that matters** in HTML, three times its size, with the product's real colors, radii, font and words. Read them from its CSS or its site. A screenshot blurs and cannot answer.
-2. **One panel fills the width.** Three controls at most, with content somebody would type. No lorem, no invented figures (F8).
-3. **Something from outside touches it at a point:** a drop, a thumb, a key, a coin, a message that lands. The change starts at that point and runs over the rest.
-4. **The panel answers like a thing.** It sinks, tips toward the blow, comes back on a spring.
-5. **End on the state the buyer wants,** and hold it.
+1. Keep approved screen footage when it shows the action clearly. For an animated reconstruction use the product's actual type, spacing, states and language. Verify claims and numbers (F8).
+2. Frame the control and the result together where possible. Cut in closer if small details carry the decision. Retain enough surrounding UI to locate them.
+3. Let the change begin where the action happens. A cursor can pause over the target while the rest stays still. If a gesture crosses a cut, keep its direction.
+4. Hold on the resulting state. Use material effects when they explain the product or suit the brief.
 
 ## Glass
 
@@ -48,6 +47,6 @@ main { background: radial-gradient(90% 60% at 0 0, #7a4dff, transparent), radial
 
 ## One color, the whole skin
 
-Derive every color from one hue, `oklch(.54 .19 var(--h))`, and changing the brand is one number. To pass from one skin to the next, put both in the same place and open the second one from the point of contact with `clip-path: circle(calc(var(--open) * 1700px) at 700px 700px)`. Clear skins add up when they overlap: cut the same circle out of the first one with a `mask`.
+For a single-hue theme, derive colors from `oklch(.54 .19 var(--h))`, and changing the brand is one number. To pass from one skin to the next, put both in the same place and open the second one from the point of contact with `clip-path: circle(calc(var(--open) * 1700px) at 700px 700px)`. Clear skins add up when they overlap: cut the same circle out of the first one with a `mask`.
 
-A cursor blinks and stops while somebody types. Each letter lands on its key, and each key on a `tick`. The [mix](sound.md) has the bed.
+Keep typing sounds off a silent demo. For supplied key clicks, match contact with the [mix](sound.md).

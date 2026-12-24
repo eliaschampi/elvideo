@@ -134,3 +134,32 @@ test('a part of a moment is seen at its real size, in a scene and in a film', as
 		assert.match(stderr, said)
 	}
 })
+
+test('a storyboard follows the exact word after a retime and agrees with explicit seconds', async () => {
+	const make = length => scene('story', `<main data-size="360x640" data-fps="30"><script type="text/guion">
+		wait ${length} |
+		turn 2 | No no
+	</script>
+	<section id="wait" style="background:navy"></section>
+	<section id="turn" style="background:gold"></section></main>`)
+	const proof = async (path, at) => {
+		const result = await skill('look.mjs', path, '--at', at)
+		assert.equal(result.status, 0, result.stderr)
+		return { text: result.stdout, image: readFileSync(result.stdout.match(/Picture: (.+)/)[1]) }
+	}
+	for (const length of [1, 2]) {
+		const path = make(length)
+		const named = await proof(path, '0,turn-.1,turn.no:2+.1')
+		assert.ok(named.text.includes(`turn.no:2+.1 = ${length}.30 s`), named.text)
+		assert.ok(named.text.includes(`Full export: --at 0,${length - .1},${length + .3}`), named.text)
+		const timed = await proof(path, `0,${length - .1},${length + .3}`)
+		assert.ok(named.image.equals(timed.image))
+	}
+	const replay = await skill('look.mjs', make(1), '--brief', '--at', 'turn+.019,0,turn+.01,turn+.019')
+	assert.match(replay.stdout, /Full export: --at 1\.033333,0,1,1\.033333/)
+	for (const wrong of ['turn.missing', 'turn+oops', '../file', 'turn,,0']) {
+		const result = await skill('look.mjs', make(1), '--at', wrong)
+		assert.equal(result.status, 2, wrong)
+		assert.doesNotMatch(result.stderr, /\n\s+at /)
+	}
+})

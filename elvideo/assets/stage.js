@@ -17,7 +17,7 @@
 	const hooks = []
 	const scores = []
 	const lengths = new Map()
-	const beats = new Map()
+	let beats = new Map()
 	const doubts = []
 	const moves = []
 	let main, fps, width, height, seconds, items, motions
@@ -208,9 +208,6 @@
 			const source = element.dataset.clip ?? (element.matches('audio') ? element.getAttribute('src') : null)
 			if (!source || element.hasAttribute('muted') || element.dataset.duck !== undefined) continue
 			const list = await (await ask(`@words?${new URLSearchParams({ src: element.dataset.words ?? source, language: document.documentElement.lang || 'es' })}`)).json()
-			if (!Array.isArray(list) || !list.every((word, index) => Array.isArray(word) && Number.isFinite(word[0]) && word[0] >= 0 && Number.isFinite(word[1]) && word[1] >= word[0] && typeof word[2] === 'string' && (!index || word[0] >= list[index - 1][0]))) {
-				throw new Error(`${named(element)}: expected word times in order as [[start, end, "word"], ...] in seconds`)
-			}
 			for (const [start, stop, text] of list) {
 				const begins = at + (start - from) / speed
 				if (begins > at - 0.05 && begins < end - 0.05) heard.push({ at: Math.max(at, begins), end: Math.min(end, at + (stop - from) / speed), text })
@@ -272,19 +269,6 @@
 
 	// ---- The guion -----------------------------------------------------------------------------------
 
-	/** One beat for each line: "id 2.5 | words | note". The id, the seconds and the note can be left out. The note is for whoever draws. */
-	function read(text) {
-		for (const line of text.split('\n').map((row) => row.trim()).filter(Boolean)) {
-			const fields = line.split(/(?<!\\)\|/).map((part) => part.trim().replaceAll('\\|', '|'))
-			const [head, words] = fields.length > 1 ? fields : ['', fields[0]]
-			const [match, id = `b${beats.size + 1}`, lasts] = head.match(/^([A-Za-z_][\w-]*)?(?:(?:^|\s+)(\d+\.?\d*|\.\d+))?$/) ?? []
-			if (match === undefined) complain(`guion: "${head}" is not a name, or a name and seconds. Write: name 2.5 | words | note`)
-			else if (beats.has(id)) complain(`guion: two beats are called ${id}`)
-			else if (lasts === undefined ? !words : !(Number(lasts) > 0)) complain(`guion: ${id} needs words or how many seconds it lasts`)
-			else beats.set(id, { id, lasts: lasts && Number(lasts), note: fields[2], words: words.split(/\s+/).filter(Boolean).map((word) => ({ text: word })) })
-		}
-	}
-
 	/** Without a voice, words come at the pace of a calm reader and the line then rests. */
 	function pace(list) {
 		let cursor = 0
@@ -340,7 +324,8 @@
 	async function guion() {
 		const written = main.querySelectorAll('script[type="text/guion"]')
 		if (!written.length) return
-		read([...written].map((element) => element.textContent).join('\n'))
+		const { readBeats } = await import(new URL('guion.mjs', here))
+		beats = readBeats([...written].map((element) => element.textContent).join('\n'), complain)
 		const list = [...beats.values()]
 		if (!list.length) return complain('guion: it has no beats')
 		// Keep a starter editable by changing only the script. An authored section takes precedence.

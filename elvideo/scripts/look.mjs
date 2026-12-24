@@ -3,7 +3,7 @@
 // Usage: node look.mjs <scene.html | film.mp4> [--at 1.2,3.4 [--part 0,420,1080,860]] [--from 2] [--to 3] [--language es]
 // A scene is measured before it is rendered: size, time and contrast of its texts, covered faces, the parts apps cover, stillness.
 // A film is measured as a file: format, loudness, shots, silence and the words a machine hears in it.
-// --at only photographs those moments, large. --part keeps one piece of them (left, top, width, height) at its real size, for edges and textures.
+// --at only photographs those moments, large. Scenes also take beat and word cues like turn.no:2+.1. --part keeps one piece of them (left, top, width, height) at its real size, for edges and textures.
 // Needs what render.mjs needs. Exit 0 after looking, 2 when it cannot. Leads do not fail: each one needs an answer, not always a change.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,13 +17,11 @@ import { studio } from './lib/studio.mjs'
 import { report } from './lib/report.mjs'
 
 const RATE = 6 // looks per second at how much moves
-const QUESTIONS = `Cold read, from the picture alone, as somebody who never saw this:
-1. What in the first tile stops a thumb? Name the thing, not the intention.
-2. What do I still want to know at the second tile? If nothing, I am gone.
-3. Which one person would I send it to, and with what words?
-4. Cover the logo. Who else could publish this same film?
-5. Which tile would nobody miss?
-6. Read every text letter by letter: cut, covered, faint, misspelled?`
+const QUESTIONS = `Cold read, on mute:
+What do you see happening before the first cut?
+Which image changes the meaning? What evidence remains at the end?
+Could another subject use the same action?
+Check every label and caption for clipping, contrast, spelling and time to read.`
 
 /** How loud each moment is, for the drawing, and the quiet stretches. Takes samples from -1 to 1 of one channel. */
 function hear(samples, rate, from) {
@@ -94,23 +92,38 @@ async function lookAtScene(scene, options, work) {
 	const set = await studio(scene, async (path, bytes) => void pieces.set(path, bytes) ?? '')
 	try {
 		const { width, height, fps, seconds, frames, cuts, notes, evaluate } = set
-		const { from, to, times, more } = options.moments(seconds, fps, height > width)
+		const cues = new Map()
+		if (options.names.length) {
+			const starts = await evaluate(`${JSON.stringify(options.names)}.map(name => stage.at(name))`)
+			options.names.forEach((name, index) => {
+				const time = starts[index]
+				if (!Number.isFinite(time) || time < 0 || time >= seconds) raise(`cue ${name} is outside the scene or has an invalid offset`)
+				cues.set(name, time)
+			})
+		}
+		const { from, to, times, more } = options.moments(seconds, fps, height > width, cues)
 		const [first, last] = [Math.round(from * fps), Math.round(to * fps)]
 		if (last <= first) raise('choose at least one frame')
 		const glance = height > width ? [36, 64] : [64, 36]
+		const frameAt = time => Math.min(frames - 1, Math.round(time * fps))
 		await evaluate(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lib/inspect.js'), 'utf8'))
 		const photograph = async (moments) => {
 			const part = options.part(width, height)
 			const { columns, wide, high } = tileSize(width, height, moments.length, more, part)
-			await evaluate(`photograph(${JSON.stringify([moments.map((time) => Math.min(frames - 1, Math.round(time * fps))), [wide, high], part]).slice(1, -1)})`, { label: 'taking pictures' })
+			await evaluate(`photograph(${JSON.stringify([moments.map(frameAt), [wide, high], part]).slice(1, -1)})`, { label: 'taking pictures' })
 			const files = moments.map((time, index) => {
 				const file = join(work, `${index}.jpg`)
 				writeFileSync(file, pieces.get(`@tile/${index}`))
-				return { file, label: `${time.toFixed(2)} s` }
+				return { file, label: `${(frameAt(time) / fps).toFixed(2)} s` }
 			})
 			return { files, columns, wide }
 		}
-		const facts = (state) => [`${seconds.toFixed(2)} s, ${width}x${height}, ${fps} fps, ${state}not rendered yet`, shots(cuts, seconds, 'section')]
+		const facts = (state) => [
+			`${seconds.toFixed(2)} s, ${width}x${height}, ${fps} fps, ${state}not rendered yet`,
+			shots(cuts, seconds, 'section'),
+			...(cues.size ? [`Full export: --at ${times.map(time => Number((frameAt(time) / fps).toFixed(6))).join(',')}`] : []),
+			...Array.from(cues, ([name, time]) => `${name} = ${time.toFixed(2)} s`),
+		]
 		if (options.close) return { facts: facts(''), ...(await photograph(times)), leads: [...notes].map((note) => [undefined, note]), blockers: [...notes] }
 		const seen = await evaluate(`inspect(${JSON.stringify({ width, height, fps, frames, first, last, glance })})`, { label: 'checking the picture' })
 		const { motion, leads, loops } = watch(pieces.get('@glances'), glance[0] * glance[1], seen.step, from)
@@ -180,7 +193,7 @@ async function lookAtFilm(film, options, work) {
 	return {
 		facts: [
 			`${format}, ${loudness}`,
-			shots(cuts.map(time => time - from), to - from),
+			`Estimated: ${shots(cuts.map(time => time - from), to - from)}`,
 			...(spoken?.length ? ['A machine hears:', ...phrases(spoken.filter(([start, end]) => end > from && start < to)).map((phrase) => `  ${line(phrase)}`)] : info.sound && !spoken ? [options.speech ? 'Speech unavailable' : 'Speech check skipped'] : []),
 		],
 		leads,
@@ -194,28 +207,32 @@ async function lookAtFilm(film, options, work) {
 const work = mkdtempSync(join(tmpdir(), 'elvideo-look-'))
 try {
 	const { values, positionals: [subject] } = parseArgs({ allowPositionals: true, options: { brief: { type: 'boolean' }, 'no-speech': { type: 'boolean' }, at: { type: 'string', multiple: true }, part: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, language: { type: 'string', default: 'es' } } })
-	const at = values.at?.join(',')
-	if (!subject) raise('usage: node look.mjs <scene.html | film.mp4> [--at 1.2,3.4 [--part left,top,width,height]] [--from 2] [--to 3]')
+	const at = values.at?.flatMap(group => group.split(',').map(value => value.trim()))
+	if (at?.some(value => !value)) raise('--at needs seconds or a scene cue')
+	const names = at?.filter(value => !Number.isFinite(Number(value))) ?? []
+	if (!subject) raise('usage: node look.mjs <scene.html | film.mp4> [--at 1.2,3.4 or scene cues like turn.no:2] [--part left,top,width,height] [--from 2] [--to 3]')
 	const number = (text) => (Number.isFinite(Number(text)) ? Number(text) : raise(`${text} is not a number of seconds`))
-	const moments = (seconds, fps, tall) => {
+	const moments = (seconds, fps, tall, cues) => {
 		const [from, to] = [number(values.from ?? 0), Math.min(seconds, number(values.to ?? seconds))]
 		if (from < 0 || !(from < to)) raise(`nothing between ${from} and ${to} s. It lasts ${seconds.toFixed(2)} s`)
 		const even = values.brief ? (tall ? 5 : 4) : 12
-		const times = at ? at.split(',').map(number) : spread(from, to, Math.max(2, Math.min(even, Math.round((to - from) * fps))), fps)
+		const times = at ? at.map(value => cues?.get(value) ?? number(value)) : spread(from, to, Math.max(2, Math.min(even, Math.round((to - from) * fps))), fps)
 		return { from, to, times: times.map((time) => Math.max(0, Math.min(time, seconds - 1 / fps))), more: values.brief && !at ? even : 0 }
 	}
 	const close = at !== undefined
 	if (values.part && !close) raise('--part needs the moments: --at 1.2')
 	const part = (wide, high) => {
 		if (!values.part) return undefined
-		const [left, top, width, height] = values.part.split(',').map(number)
+		const [left, top, width, height, ...extra] = values.part.split(',').map(number)
+		if (extra.length) raise('--part needs four numbers')
 		if (!(left >= 0 && top >= 0 && width >= 2 && height >= 2 && left + width <= wide && top + height <= high)) raise(`--part ${values.part} is not left,top,width,height inside ${wide}x${high}`)
 		return [left, top, width, height]
 	}
-	const { facts, leads, blockers = [], quiet = [], loops, closes, files, columns, wide, drawing } = await (/\.html?$/i.test(subject) ? lookAtScene : lookAtFilm)(subject, { moments, part, close, language: values.language, speech: !values['no-speech'] }, work)
+	const { facts, leads, blockers = [], quiet = [], loops, closes, files, columns, wide, drawing } = await (/\.html?$/i.test(subject) ? lookAtScene : lookAtFilm)(subject, { moments, names, part, close, language: values.language, speech: !values['no-speech'] }, work)
 	const folder = join(tmpdir(), 'elvideo-look', digest(dirname(resolve(subject))).slice(0, 6)) // two projects can both have a scene.html
 	mkdirSync(folder, { recursive: true })
-	const target = join(folder, `${basename(subject).replace(/\W+/g, '-')}${close ? `-at-${at.replace(/,/g, '-')}` : ''}${values.part ? `-part-${values.part.replace(/,/g, '-')}` : ''}.jpg`)
+	const key = names.length || at?.join('-').length > 96 ? digest(at) : at?.join('-')
+	const target = join(folder, `${basename(subject).replace(/\W+/g, '-')}${close ? `-at-${key}` : ''}${values.part ? `-part-${values.part.replace(/,/g, '-')}` : ''}.jpg`)
 	const width = columns * wide + (columns - 1) * 4
 	await sheet(target, files, { columns, wide, below: close ? '' : strip(drawing, width) })
 	for (const [start, end] of quiet) if (end - start < drawing.seconds) leads.push([start, `silence for ${(end - start).toFixed(1)} s`])

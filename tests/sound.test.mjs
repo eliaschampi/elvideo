@@ -1,7 +1,9 @@
 // What the mix does by itself: the same strength for every take, a steady voice, music that makes room, and a film as loud as phones expect.
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { film, loudness, onsets, record, scene, strength } from './kit.mjs'
+import { film, folder, loudness, onsets, record, scene, skill, strength } from './kit.mjs'
 
 const close = (actual, expected, room, message) => assert.ok(Math.abs(actual - expected) <= room, `${message}: ${actual.toFixed(1)}, expected ${expected} within ${room}`)
 const shot = (name, seconds, sound) => record(name, `color=gray:s=360x640:r=30:d=${seconds}`, `aevalsrc='${sound}':s=48000:d=${seconds}`)
@@ -59,4 +61,17 @@ test('music goes down while somebody speaks and comes back', async () => {
 	const [before, during, after] = await Promise.all([[0.3, 1.5], [2.5, 3.8], [5.2, 5.9]].map(([from, to]) => strength(target, from, to, 2000)))
 	close(before - during, 12, 3, 'how far the music goes down')
 	close(before - after, 0, 1.5, 'and how it comes back')
+})
+
+test('a video supplies narration and a separate bed follows the same mix through the starter', async () => {
+	const voice = await shot('voice #1.mp4', 6, 'if(between(t,2,4),.4*sin(2*PI*300*t),0)')
+	const bed = await shot('bed & room.mp4', 8, '.3*sin(2*PI*2000*t)')
+	writeFileSync(join(folder, 'read.txt'), 'line | Ahora')
+	writeFileSync(join(folder, 'clock.json'), '[[2,4,"Ahora"]]')
+	const made = await skill('start.mjs', 'read.txt', 'both.html', '--size', '360x640', '--voice', voice, '--words', 'clock.json', '--music', bed)
+	assert.equal(made.status, 0, made.stderr)
+	const target = await film(join(folder, 'both.html'), '--draft')
+	const [before, during, after] = await Promise.all([[.3, 1.5], [2.5, 3.8], [5.2, 5.9]].map(([from, to]) => strength(target, from, to, 2000)))
+	close(before - during, 12, 3, 'bed under narration')
+	close(before - after, 0, 1.5, 'return after narration')
 })

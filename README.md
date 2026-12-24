@@ -1,6 +1,6 @@
-# elvideo 0.2.0
+# elvideo 0.3.0
 
-Turn an idea, a script, a voice or raw footage into an editable short film with Claude Code, Codex, OpenCode or Gemini CLI. The script sets the timing. One HTML page holds the picture and the mix. A local browser renders the page at exact times, then ffmpeg writes the MP4.
+Turn an idea, a script, voice, music or raw footage into an editable short film with Claude Code, Codex, OpenCode or Gemini CLI. The script sets the timing. One HTML page holds the picture and the mix. A local browser renders the page at exact times, then ffmpeg writes the MP4.
 
 <img src="examples/gota.webp" width="24%" alt="A drop of violet dye falls on a glass panel and the whole interface turns violet, then green, then day, and night brings the first drop back"> <img src="examples/chispa.webp" width="24%" alt="A match lights on a wafer, its flame freezes into a raspberry ice pop, blackberry glaze pours over it, someone takes a bite and the last drop dots the i of Chispa"> <img src="examples/punto.webp" width="24%" alt="A red full stop bounces off the baseline and comes back as an ellipsis"> <img src="examples/mug.webp" width="24%" alt="A mug survives three moves and a divorce until the cat arrives">
 
@@ -14,19 +14,55 @@ From the checkout, write one beat per line. Ordinary sentences work. A name give
 printf '%s\n' 'inicio | Punto *final*' 'vuelo | ¿Y si rebota?' 'fin 2 | Continuará' > guion.txt
 node elvideo/scripts/start.mjs guion.txt scene.html
 node elvideo/scripts/look.mjs scene.html --brief
+# Draw the beats in scene.html and check the sheet again before rendering.
 node elvideo/scripts/render.mjs scene.html corto.mp4
 node elvideo/scripts/look.mjs corto.mp4 --brief --no-speech
 ```
 
-For narration, start with an existing voice recording.
+## Bring your own recordings
+
+Use the files you have. Start a cut from the [footage](elvideo/references/cut.md) or an animation from the [guion](elvideo/references/guion.md). Each command runs locally.
 
 ```sh
-node elvideo/scripts/start.mjs guion.txt voz.html --voice voz.wav --language es
+node elvideo/scripts/takes.mjs interview.mov insert.mp4 --brief
+node elvideo/scripts/takes.mjs bed.mp3 tap.wav --no-speech --brief
+node elvideo/scripts/voice.mjs guion.txt voz.m4a --language es --brief
+node elvideo/scripts/start.mjs guion.txt voz.html --voice voz.m4a --music bed.mp3
 ```
 
-Supply `--words tiempos.json` with rows like `[[0.2,0.6,"Punto"],[0.7,1.1,"final"]]` to use your own timestamps. Otherwise voice alignment uses local macOS transcription. A silent film follows explicit durations or estimated reading time. Add `--size 1920x1080 --fps 30` for landscape.
+Both tracks are optional. The voice sets the clock. The music drops 12 dB under speech and ends with the picture or the source, whichever comes first. To use a video as narration, pass it to `--voice` and mute any duplicate picture track. To cut the picture itself, put the chosen ranges in the scene.
 
-The page starts as a gray rehearsal: the words of each beat with its visual note in a box. It is gray on purpose, so nobody mistakes it for a look. It asks for six lines of direction, and `start.mjs` deals six cards for a brief that leaves the look open. Draw each beat in its own section. `look.mjs` lists the ones still missing. For continuous motion, place your subject outside the sections and give it stops inside a script in `main`.
+```html
+<video src="interview.mov" data-in="3.2" data-out="8.4"></video>
+<audio src="bed.mp3" data-duck="12" data-fade=".2 .6"></audio>
+<audio src="tap.wav" data-at="1.2" data-duck="0"></audio>
+```
+
+To move between computers, add `--save-words tiempos.json` to the voice check on a Mac with local transcription. A match creates a new file beside your working files. Take it with the exact recording. A fresh edit needs fresh timings.
+
+Without native speech recognition, add `--words tiempos.json` to both the voice check and the starter. Use ordered seconds such as `[[0.2,0.6,"Punto"],[0.7,1.1,"final"]]`. A supplied transcript checks text and timing bounds. Listen for a clipped syllable or an incorrect word. Check again against the finished MP4 using its own transcript.
+
+## When a track is missing
+
+Run `node elvideo/scripts/voice.mjs guion.txt` for the reading alone. Record it yourself, or request speech, effects or instrumental music from an agent with Sound. Keep speech, effects and music separate until the [mix](elvideo/references/sound.md). A Resolve connector can check the project and bin and perform a requested [handoff](elvideo/references/resolve.md). Neither service is needed for local editing.
+
+### Optional Gemini 3.8 Flash TTS
+
+```sh
+node elvideo/scripts/voice.mjs guion.txt --gemini Kore --style "cercana y tranquila"
+```
+
+This local preview needs no key. It prints the exact reading, style, output cap and estimated Standard cost at the token limits. Check [rates](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash-tts) and [project limits](https://aistudio.google.com/rate-limit). Free tier availability depends on the project. Google may review free input. A paid project can incur charges.
+
+Only after authorizing that upload and any cost, add `--send`. The command sends text, style and voice to Google once and saves a fresh numbered WAV beside the script. It never sends media or visual notes. Verify the WAV with `voice.mjs guion.txt guion-Kore-1.wav` using the actual filename. Check usage after a timeout before considering another take.
+
+On each computer provide `GEMINI_API_KEY` in the calling process or in a private environment file. The process wins. The fallback is `$XDG_CONFIG_HOME/elvideo/env` or `~/.config/elvideo/env`, with one line of the form `GEMINI_API_KEY=…`. Set the file mode to 600. The generator reads it only on send. Keep secrets out of chat, scenes, shell history and the checkout.
+
+## Animate the script
+
+A silent film follows explicit durations or estimated reading time. Add `--size 1920x1080 --fps 30` for landscape.
+
+The page starts as a gray rehearsal: the words of each beat with its visual note in a box. It is gray on purpose, so nobody mistakes it for a look. Its direction note asks what the viewer can see change. For an open brief, `start.mjs` also suggests six independent ideas. Draw each beat in its own section. `look.mjs` lists the ones still missing. For continuous motion, place your subject outside the sections and give it stops inside a script in `main`.
 
 ```js
 stage.move('#ball', [
@@ -37,6 +73,14 @@ stage.move('#ball', [
 ```
 
 Change the recording and the movement follows the word. See [guion and motion cues](elvideo/references/guion.md) for repeated words, silent pauses, overrides and alignment warnings.
+
+### A storyboard that follows the voice
+
+```sh
+node elvideo/scripts/look.mjs examples/chispa.html --at raspa+.5,frio+1.4,muerde+.5,marca+.5
+```
+
+Open the printed sheet. Does the match become the ice pop, and does its glaze finish the lettering? For a narrated scene, use a word like `--at vuelo.rebota` or a repeated word like `--at turn.no:2+.1`. When the take changes, the same command follows the new timing. Copy the numeric `--at` from the report to `look.mjs film.mp4` to inspect the same frames in a full export at the same frame rate.
 
 ## Give it light
 
@@ -62,9 +106,19 @@ Matter matter(float id, vec3 p, vec3 n) { return jelly(hex(0xff1f4b)); }
 
 ## Close the loop
 
-`data-loop` on `main` folds what still rings at the end over the beginning, keeps the music from breathing at the join and lets `look.mjs` measure whether the last picture leads into the first. `stage.score` writes the music in code.
+`data-loop` on `main` folds what still rings at the end over the beginning, keeps the music from breathing at the join and lets `look.mjs` measure whether the last picture leads into the first. Check the seam in the encoded file.
 
 ## Use with an agent
+
+For a handoff between Claude Code, Gemini CLI or another host, include the scene, local assets and matching word times. The agent needs shell access and a way to inspect the sheets. Image generation, Sound and playback depend on the host. You can paste this brief with your files.
+
+```text
+Usa elvideo con guion.txt, voz.wav y tiempos.json. Conserva la toma.
+Elige un detalle que nos permita reconocer qué cambió sin oír la voz.
+Ancla el giro a una palabra o pausa. Si faltan herramientas, usa el material
+local. Revisa antes, durante y después del giro en la escena y el MP4.
+Entrega las fuentes e indica qué pudiste ver y escuchar.
+```
 
 ```text
 $elvideo Haz un reel con guion.txt y voz.wav. Que el punto final se escape
@@ -81,15 +135,16 @@ Six fresh agents got the skill, one short brief each and no examples to look at:
 <img src="evals/results/0.2.0-blind.webp" width="720" alt="Six moments of each film: a sail that becomes a backpack, an ice cube with a face, and a paper café whose shutter rises">
 <img src="evals/results/0.2.0-blind-2.webp" width="720" alt="Six moments of each film: a restaurant bill that splits into three glass cards, and a cube of soap film that relaxes into a round bubble">
 
-[The skill](elvideo/SKILL.md#start-with-one-route) starts with one reference. A small correction stays local. For original work the agent names the reel anyone would make and leaves it, then looks for one event in the subject's own world. It inspects the scene on mute and measures the finished export. No workflow guarantees sharing or reach.
+[The skill](elvideo/SKILL.md#start-here) starts with one reference. A small correction stays local. For original work, compare different ways to show an event that belongs to the subject. It inspects the scene on mute and measures the finished export. No workflow guarantees sharing or reach.
 
 ## Tools
 
 | Command under `elvideo/scripts/` | What it does |
 | --- | --- |
-| `start.mjs guion.txt [scene.html]` | Creates the gray rehearsal, with optional voice, and deals six cards for an open look. |
-| `takes.mjs footage/ --brief` | Reads recordings as phrases and contact sheets. Use `--from 2 --to 5` on one take for exact word times. |
-| `look.mjs scene.html --brief` | Checks layout, legibility, cuts, faces when available and sound. Asks about beats not drawn, words alone on a flat ground and pictures without color. Says whether a loop closes. Open the sheet. Use `--at 0,1.2` for close views and `--part 0,420,1080,860` for a piece at real size. |
+| `start.mjs guion.txt [scene.html]` | Creates a gray rehearsal with optional `--voice` and `--music`. Deals six cards for an open look. |
+| `voice.mjs guion.txt [take]` | Prints the reading or checks a take. Accepts edited HTML scenes locally. Exit 1 flags differences or digital silence and 2 indicates failure. |
+| `takes.mjs footage/ --brief` | Reads recordings as phrases and contact sheets. Use `--no-speech` for effects and music. Use `--from 2 --to 5` on one take for exact word times. |
+| `look.mjs scene.html --brief` | Checks layout, legibility, cuts, faces when available and sound. Asks about beats not drawn, words alone on a flat ground and pictures without color. Says whether a loop closes. Open the sheet. Use `--at 0,1.2` or a scene cue like `--at vuelo.rebota` for close views and `--part 0,420,1080,860` for a piece at real size. |
 | `render.mjs scene.html [film.mp4]` | Encodes at final resolution. `--draft` halves dimensions and skips shutter sampling. `--from` and `--to` export a range. `--play` opens a live session until Ctrl-C. |
 | `look.mjs film.mp4 --brief` | Measures the actual file, including loudness, silence, estimated cuts, motion and speech. `--no-speech` skips transcription. |
 
@@ -118,6 +173,6 @@ node --test --test-concurrency=1
 bash -n install.sh
 ```
 
-[Scenarios](evals/scenarios.md) cover creative judgment. [0.2.0 measurements](evals/results/0.2.0.md) separate observed results from estimates. Rule IDs `F1`–`F10` keep their meanings across releases.
+[Scenarios](evals/scenarios.md) cover creative judgment. [0.3.0 measurements](evals/results/0.3.0.md) cover context, voice, budgets and the named storyboard. Rule IDs `F1`–`F10` keep their meanings across releases.
 
 [MIT](LICENSE) · [Sources and design decisions](SOURCES.md)

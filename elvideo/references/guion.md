@@ -1,6 +1,6 @@
 # Guion
 
-Run `node scripts/start.mjs guion.txt scene.html` with a UTF-8 file, one beat per line. Add `--voice voz.wav --language es` to follow a recording, `--words times.json` for supplied word times. Use `--size 1920x1080 --fps 30` for landscape. Edit the script inside the resulting HTML. The text file is only imported once.
+Run `node scripts/start.mjs guion.txt scene.html` with a UTF-8 file, one beat per line. Add `--voice voz.wav --language es` for narration, `--words times.json` for supplied word times and `--music bed.wav` for a [mix](sound.md). Use `--size 1920x1080 --fps 30` for landscape. Edit the script inside the resulting HTML. The text file is only imported once.
 
 ```text
 moves     | This mug survived *three* moves | boxes land on the table
@@ -9,7 +9,7 @@ cat       | Then we got a cat               | the paw pushes, slowly
 ```
 
 - `name seconds | words | note`. Only the words are required. A plain line of text also works, and beats without a name are `b1`, `b2`… by their place. A beat without words needs its seconds.
-- Names use plain letters, digits, `-` and `_`. Notes show only in the rehearsal. Escape a literal pipe as `\|`.
+- Start a name with an ASCII letter or `_`. Then digits and `-` also work. Notes show only in the rehearsal. Escape a literal pipe as `\|`.
 
 The starter is a gray rehearsal: the words of each beat and, in a box, its note. Draw a beat by writing its `<section id="cat">`. For a film of type alone, restyle `<template data-each="rehearsal">` and leave `data-each` empty. Until then `look.mjs` lists what is not drawn. On a fixed box, `data-fit` shrinks type to fit after fonts load. Split a line if it gets too small.
 
@@ -28,7 +28,7 @@ The starter is a gray rehearsal: the words of each beat and, in a box, its note.
 | `data-at="#cat.pushed-.1"` | The moment a word is said. `#cat.no:2` is the second "no" |
 | `stage.at('cat.pushed')` | The same second, inside `stage.on` or `stage.score` |
 
-A beat needs no section: its name works as an anchor anyway. Put on the word what the word causes.
+Check the action with `look.mjs scene.html --at 0,cat,cat.pushed+.1`. Names follow the voice even without a section. For MP4s use seconds.
 
 ## One thing through the whole film
 

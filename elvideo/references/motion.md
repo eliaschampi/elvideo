@@ -33,7 +33,7 @@ main { background: #ff7a1a }
 <main data-size="1080x1920" data-fps="30" data-seconds="3">
 	<div id="world">
 		<div class="table"></div>
-		<div id="hit" class="box" data-at="1" data-sound="thud .34"></div>
+		<div id="hit" class="box" data-at="1"></div>
 	</div>
 	<script>
 	stage.on((t) => {
@@ -45,11 +45,11 @@ main { background: #ff7a1a }
 </main>
 ```
 
-- A fall speeds up and stops dead. The answer comes after it: it squashes, the table shakes, the neighbor hops, and the sound is on the same frame.
+- A fall speeds up and stops dead. The answer comes after it: it squashes, the table shakes, the neighbor hops, and any impact sound lands on the same frame.
 - Arrive on a spring and leave with `var(--leave)`. `--glide` stops without passing its mark, `--snap` passes it by 5 % and `--drop` by 16 %. `stage.spring(.4)` makes another one.
-- Large things take .5 to .8 s and small ones .2 to .3. Leaving takes half as long as arriving.
-- The eye follows one thing. What goes together starts 30 to 70 ms apart.
-- Then hold still. People read while nothing moves: .3 s and a second for every 17 letters.
+- Try .5 to .8 s for a heavy arrival and .2 to .3 for a small response. Follow recorded gestures at their own speed.
+- The eye follows one thing. A 30 to 70 ms stagger can show which part moved the rest.
+- Hold the text steady while people read. Allow about .3 s plus a second per 17 letters, then check at phone size.
 - The camera blurs what moves fast, so never draw blur by hand. `data-shutter="0"` with `steps()` looks like stop motion.
 
 ## Words that act

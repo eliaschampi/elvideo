@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { createServer } from 'node:http'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DECODE, digest, each, faces, identity, once, openPage, probe, Problem, raise, run, senses, tidy, tool, words } from './machine.mjs'
+import { DECODE, digest, each, faces, identity, once, openPage, probe, Problem, raise, run, senses, tidy, tool, words, wordTimes } from './machine.mjs'
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), '../../assets')
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.wasm': 'application/wasm' }
@@ -64,7 +64,7 @@ export async function serve(scene, receive = async () => {}, progress = () => {}
 		'@length': async (query) => JSON.stringify((await probe(media(query.get('src')))).seconds),
 		'@words': async (query) => {
 			const source = media(query.get('src'))
-			return source.endsWith('.json') ? readFileSync(source) : JSON.stringify(await words(source, query.get('language')))
+			return JSON.stringify(source.endsWith('.json') ? wordTimes(source) : await words(source, query.get('language')))
 		},
 		'@sound': async (query) => {
 			const source = media(query.get('src'))
@@ -117,7 +117,7 @@ export async function serve(scene, receive = async () => {}, progress = () => {}
 			}
 			let wanted = resolve(folder, path.join('/'))
 			if (!wanted.startsWith(folder + sep)) throw new Problem('outside the folder of the scene')
-			if (!existsSync(wanted) && ['stage.js', 'solid.js', 'glass.js'].includes(path.join('/'))) wanted = join(ASSETS, path.join('/'))
+			if (!existsSync(wanted) && ['stage.js', 'solid.js', 'glass.js', 'guion.mjs'].includes(path.join('/'))) wanted = join(ASSETS, path.join('/'))
 			if (!existsSync(wanted)) {
 				response.statusCode = 404
 				response.end()
