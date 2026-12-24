@@ -1,6 +1,7 @@
 // A film that repeats: its sound goes over the join without a breath and its last picture leads into the first.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { run, tool } from '../elvideo/scripts/lib/machine.mjs'
 import { film, folder, patch, record, scene, skill, strength } from './kit.mjs'
 
 const page = (body, more = 'data-loop') => `<main data-size="360x640" data-fps="30" data-seconds="3" ${more}>${body}</main>`
@@ -17,9 +18,9 @@ test('a bed as long as the loop does not breathe at the join, and makes room bef
 	await record('first.mp4', 'color=gray:s=360x640:r=30:d=1', "aevalsrc='.4*sin(2*PI*300*t)':s=48000:d=1")
 	const bed = '<audio src="bed.mp4" data-duck="12"></audio>'
 	const alone = await film(scene('bed', page(bed)), '--draft')
-	const [start, edge, middle] = await Promise.all([strength(alone, 0, 0.0015), strength(alone, 2.985, 3), strength(alone, 1.4, 1.6)])
-	assert.ok(middle - edge < 3, `the last instant is ${(middle - edge).toFixed(1)} dB under the middle`)
-	assert.ok(middle - start < 3, `the first instant is ${(middle - start).toFixed(1)} dB under the middle`)
+	const [start, edge, middle] = await Promise.all([strength(alone, 0.003, 0.01), strength(alone, 2.985, 2.997), strength(alone, 1.4, 1.6)])
+	assert.ok(middle - edge < 1, `the end is ${(middle - edge).toFixed(1)} dB under the middle`)
+	assert.ok(middle - start < 1, `the beginning is ${(middle - start).toFixed(1)} dB under the middle`)
 	const spoken = await film(scene('round', page(`<video src="first.mp4"></video>${bed}`)), '--draft')
 	const [before, after, open] = await Promise.all([[2.94, 3], [0.2, 0.8], [2, 2.6]].map(([from, to]) => strength(spoken, from, to, 2000)))
 	assert.ok(open - before > 5, `the bed is still ${(open - before).toFixed(1)} dB under its level when the loop turns`)
@@ -40,4 +41,21 @@ test('a flood that grows inside a still box is blurred like anything that moves'
 	const [red, half, white] = await Promise.all([170, 185, 200].map((x) => patch(flood, 15, [x, 300, 2, 2])))
 	assert.ok(red[1] < 60 && white[1] > 240, `${red} and ${white}`)
 	assert.ok(half[1] > 90 && half[1] < 235, `the edge is ${half}`)
+})
+
+/** Two turns of a film with nothing between them: what sounds above a frequency from one moment to another, sample by sample. */
+async function turned(file, above, from, to) {
+	const { stdout } = await run(tool('ffmpeg'), ['-v', 'error', '-i', file, '-filter_complex', `[0:a]asplit[a][b];[a][b]concat=v=0:a=1,highpass=f=${above}:p=2,highpass=f=${above}:p=2,atrim=${from}:${to}`, '-ac', '1', '-ar', '48000', '-f', 'f32le', 'pipe:1'])
+	return new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + stdout.length))
+}
+
+test('the finished file turns without a click, also after an app compresses it again', async () => {
+	// Whole turns of a low note: anything above 2.5 kHz where the loop closes was added on the way.
+	const made = await film(scene('turn', page('<script>stage.score((audio, out) => { const low = new OscillatorNode(audio, { frequency: 220 }); low.connect(new GainNode(audio, { gain: .3 })).connect(out); low.start() })</script>')), '--draft')
+	const again = made.replace('.mp4', '-app.m4a')
+	await run(tool('ffmpeg'), ['-v', 'error', '-i', made, '-vn', '-c:a', 'aac', '-b:a', '128k', '-y', again])
+	for (const file of [made, again]) {
+		const loudest = 20 * Math.log10((await turned(file, 2500, 2.9, 3.1)).reduce((most, value) => Math.max(most, Math.abs(value)), 1e-9))
+		assert.ok(loudest < -50, `a click of ${loudest.toFixed(1)} dB where the loop closes`)
+	}
 })

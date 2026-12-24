@@ -43,7 +43,7 @@ main { background: radial-gradient(90% 60% at 0 0, #7a4dff, transparent), radial
 - Put something with edges behind it: large letters, a photo, a thing. Over a flat color glass is a gray box.
 - When words get lost on it, raise `--frost` and calm what lies behind before making the tint thicker. An opaque sheet is a card.
 - `opacity`, `filter`, `mask`, `clip-path` or another sheet around it hides the page from it. Give them to the sheet itself or to what it holds. A field inside a card is plain clear color.
-- Its size is read once. Move `scale`, never `width`.
+- Its size is read once. Move `scale`, never `width`. Bring it in by moving it: while it fades, the page shows twice, bent and straight.
 - A round clear sheet that grows, with `--frost: 0` and `bend` going to 0, is a wave that bends the whole page.
 
 ## One color, the whole skin

@@ -47,7 +47,7 @@ test('the frost softens the page and not the words on the sheet, and both number
 	const { seen: [clear, frosted, word], notes } = await rows('frost', page(`<div id="pane" data-glass="30">${words}</div>`, "<script>stage.move('#pane', [[0, { frost: 0 }], [.5, { frost: 10 }, .1]])</script>"), [[5, 160, 280, 40, 1], [25, 160, 280, 40, 1], [25, 165, 320, 10, 1]])
 	assert.deepEqual(notes, [])
 	const step = (row) => Math.max(...dots(row).slice(1).map(([red], index) => Math.abs(red - dots(row)[index][0])))
-	assert.ok(step(clear) > 100, `a clean edge steps by ${step(clear)}`)
+	assert.ok(step(clear) > 50, `a clean edge steps by ${step(clear)}`) // 100 on a Mac and 71 on Linux, which blurs the last pixel its own way
 	assert.ok(step(frosted) < 30, `a frosted one by ${step(frosted)}`)
 	const edge = dots(word).map(([, green]) => green)
 	assert.ok(edge.some((value, index) => index && value - edge[index - 1] > 150), `the word blurs too: ${edge}`)

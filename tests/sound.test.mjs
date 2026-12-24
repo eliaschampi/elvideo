@@ -1,7 +1,7 @@
 // What the mix does by itself: the same strength for every take, a steady voice, music that makes room, and a film as loud as phones expect.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { film, loudness, record, scene, strength } from './kit.mjs'
+import { film, loudness, onsets, record, scene, strength } from './kit.mjs'
 
 const close = (actual, expected, room, message) => assert.ok(Math.abs(actual - expected) <= room, `${message}: ${actual.toFixed(1)}, expected ${expected} within ${room}`)
 const shot = (name, seconds, sound) => record(name, `color=gray:s=360x640:r=30:d=${seconds}`, `aevalsrc='${sound}':s=48000:d=${seconds}`)
@@ -20,6 +20,14 @@ test('sharp hits never reach the ceiling', async () => {
 	await shot('hits.mp4', 4, '.9*exp(-60*mod(t,.8))*sin(2*PI*180*t)')
 	const [, peak] = await loudness(await film(scene('hits', page('<video src="hits.mp4"></video>'))))
 	assert.ok(peak <= -1, `${peak} dB`)
+})
+
+test('a blow is heard on its instant, and a film opens as strong as it goes on', async () => {
+	const tone = (from, to) => `{ const note = new OscillatorNode(audio, { frequency: 2000 }); note.connect(new GainNode(audio, { gain: .3 })).connect(out); note.start(${from}); note.stop(${to}) }`
+	const made = await film(scene('instant', `<main data-size="360x640" data-fps="30" data-seconds="3"><script>stage.score((audio, out) => { ${tone(0, 1)} ${tone(2, 3)} })</script></main>`), '--draft')
+	const [, blow] = await onsets(made)
+	close(blow * 1000, 2000, 2, 'the blow, in milliseconds')
+	close(await strength(made, 0.002, 0.01), await strength(made, 0.4, 0.6), 1, 'the first moment')
 })
 
 test('the noise of an empty room does not become a roar', async () => {

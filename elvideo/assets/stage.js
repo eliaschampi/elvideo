@@ -725,19 +725,17 @@
 		const voice = await booth.startRendering()
 		const present = presence(voice, loops)
 
-		const master = new DynamicsCompressorNode(desk, { threshold: -12, ratio: 3, attack: 0.004, release: 0.12 })
-		master.connect(desk.destination)
 		const spoken = new AudioBufferSourceNode(desk, { buffer: voice })
 		const fader = new GainNode(desk)
 		fader.gain.setValueCurveAtTime(ridden(voice), 0, seconds)
-		spoken.connect(fader).connect(master)
+		spoken.connect(fader).connect(desk.destination)
 		spoken.start()
 		/** A fader that goes down by so many decibels while somebody speaks. */
 		const under = (decibels) => {
 			const depth = 1 - 10 ** (-Number(decibels) / 20)
 			const hand = new GainNode(desk)
 			hand.gain.setValueCurveAtTime(present.map((value) => 1 - value * depth), 0, seconds)
-			hand.connect(master)
+			hand.connect(desk.destination)
 			return hand
 		}
 		sources.forEach(({ element }, index) => {
@@ -751,7 +749,7 @@
 			return buffer
 		})() })
 		const wet = new GainNode(desk, { gain: 0.16 })
-		room.connect(wet).connect(master)
+		room.connect(wet).connect(desk.destination)
 		for (const element of cues) {
 			const [name, late = 0, level = 1] = element.dataset.sound.trim().split(/\s+/)
 			if (!SOUNDS[name]) {
@@ -766,19 +764,31 @@
 			const side = new StereoPannerNode(desk, { pan: Math.max(-0.7, Math.min(0.7, ((left + right) / width - 1) * 0.7)) })
 			const out = new GainNode(desk, { gain: 0.42 * Number(level) })
 			out.connect(side)
-			side.connect(master)
+			side.connect(desk.destination)
 			side.connect(room)
 			SOUNDS[name](desk, out, at)
 		}
 		const mixed = await desk.startRendering()
-		if (!loops) return mixed
-		const turn = desk.createBuffer(2, length, RATE)
+		const whole = desk.createBuffer(2, length, RATE)
 		for (const side of [0, 1]) {
-			const [from, to] = [mixed, turn].map((buffer) => buffer.getChannelData(side))
+			const [from, to] = [mixed, whole].map((buffer) => buffer.getChannelData(side))
 			to.set(from.subarray(0, length))
 			for (let sample = 0; sample < tail; sample++) to[sample] += from[length + sample]
 		}
-		return turn
+		return pressed(whole)
+	}
+
+	/** Holds the loud moments. Chrome's compressor starts closed and hands everything over 6 ms late, so it hears half a second of silence first, and what it adds is cut off. */
+	async function pressed(whole) {
+		const lead = RATE / 2
+		const late = 0.006 * RATE
+		const press = new OfflineAudioContext(2, lead + late + whole.length, RATE)
+		const tape = new AudioBufferSourceNode(press, { buffer: whole })
+		tape.connect(new DynamicsCompressorNode(press, { threshold: -12, ratio: 3, attack: 0.004, release: 0.12 })).connect(press.destination)
+		tape.start(lead / RATE)
+		const heard = await press.startRendering()
+		for (const side of [0, 1]) whole.copyToChannel(heard.getChannelData(side).subarray(lead + late), side)
+		return whole
 	}
 
 	function wav(buffer) {

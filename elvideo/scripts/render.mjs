@@ -16,13 +16,16 @@ const PEAK = 0.79 // -2 dB, so the peaks AAC adds stay under -1 dBTP
 // At 192k ffmpeg's encoder put a burst of its own beside some low blows, up to 1.8 dB. Without noise substitution, 256k added none in 50 trials.
 const AAC = ['-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-ar', '48000']
 
+const EDGE = 0.001 // Apps repeat a film and compress it again. A sound cut dead at either end becomes a click there, and one millisecond of fade does not.
+
 /** Reads the loudness of the mix and answers with the filter that brings it to the target without breaking the peaks. */
-async function level(sound) {
+async function level(sound, seconds) {
 	const { stderr } = await run(tool('ffmpeg'), ['-hide_banner', '-i', sound, '-af', 'ebur128', '-f', 'null', '-'])
 	const loudness = Number(stderr.match(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:)/)?.[1] ?? -70)
 	const gain = loudness < -60 ? 0 : Math.min(30, LOUDNESS - loudness)
-	// The limiter looks 2 ms ahead and hands everything over that late. Left there, a loop would have a hole where it closes.
-	return `volume=${gain.toFixed(2)}dB,aresample=192000,apad=pad_len=384,alimiter=limit=${PEAK}:level=false:attack=2:release=60,atrim=start_sample=384,asetpts=N/SR/TB,aresample=48000`
+	// The limiter looks 2 ms ahead and hands everything over that late, so that much is added at the end and taken from the beginning.
+	const limiter = `aresample=192000,apad=pad_len=384,alimiter=limit=${PEAK}:level=false:attack=2:release=60,atrim=start_sample=384,asetpts=N/SR/TB,aresample=48000`
+	return `volume=${gain.toFixed(2)}dB,${limiter},afade=t=in:d=${EDGE}:curve=hsin,afade=t=out:st=${seconds - EDGE}:d=${EDGE}:curve=hsin`
 }
 
 async function play(scene) {
@@ -89,7 +92,7 @@ async function film(scene, target, { draft, from, to }) {
 		encoder = spawn(tool('ffmpeg'), [
 			'-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'nv12', '-s', `${width}x${height}`, '-r', String(fps), '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-i', 'pipe:0', ...audio,
 			'-map', '0:v', '-map', '1:a', '-c:v', 'libx264', ...picture, '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-			...(mixed.sound ? ['-af', await level(sound)] : []), ...AAC, '-t', String((last - first) / fps), '-movflags', '+faststart', '-y', draftFile,
+			...(mixed.sound ? ['-af', await level(sound, (last - first) / fps)] : []), ...AAC, '-t', String((last - first) / fps), '-movflags', '+faststart', '-y', draftFile,
 		], { stdio: ['pipe', 'ignore', 'pipe'] })
 		let complaint = ''
 		encoder.stderr.on('data', (chunk) => (complaint += chunk))
