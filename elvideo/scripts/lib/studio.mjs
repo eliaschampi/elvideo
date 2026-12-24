@@ -44,7 +44,7 @@ async function clip(file, { from, speed, fps, count, width, height, zoom, cutout
  * Starts the server of one scene. Only this computer can reach it, and only with the address it hands out.
  * receive(path, bytes) gets what the page sends back: frames and the mixed sound.
  */
-export async function serve(scene, receive = async () => {}) {
+export async function serve(scene, receive = async () => {}, progress = () => {}) {
 	const file = resolve(scene)
 	if (!existsSync(file) || !statSync(file).isFile()) raise(`no scene ${scene}`)
 	tidy()
@@ -104,12 +104,20 @@ export async function serve(scene, receive = async () => {}) {
 			const body = Buffer.concat(parts)
 			const [name, ...rest] = path
 			if (name.startsWith('@')) {
-				response.end(routes[name] ? await routes[name](url.searchParams, body, rest) : await receive(path.join('/'), body))
+				progress()
+				if (name === '@progress') return response.end()
+				// Native helpers have their own timeout. A first Swift build can outlast the page's shorter clock.
+				const waiting = ['@clips', '@faces', '@words', '@sound'].includes(name) && setInterval(progress, 15_000)
+				try {
+					response.end(routes[name] ? await routes[name](url.searchParams, body, rest) : await receive(path.join('/'), body))
+				} finally {
+					if (waiting) clearInterval(waiting)
+				}
 				return
 			}
 			let wanted = resolve(folder, path.join('/'))
 			if (!wanted.startsWith(folder + sep)) throw new Problem('outside the folder of the scene')
-			if (!existsSync(wanted) && path.join('/') === 'stage.js') wanted = join(ASSETS, 'stage.js')
+			if (!existsSync(wanted) && ['stage.js', 'solid.js', 'glass.js'].includes(path.join('/'))) wanted = join(ASSETS, path.join('/'))
 			if (!existsSync(wanted)) {
 				response.statusCode = 404
 				response.end()
@@ -128,13 +136,13 @@ export async function serve(scene, receive = async () => {}) {
 
 /** Opens a scene with its camera ready. Returns the plan of the film and a way to ask the page for things. */
 export async function studio(scene, receive) {
-	const server = await serve(scene, receive)
 	const notes = new Set()
 	let page
+	const server = await serve(scene, receive, () => page?.progress())
 	try {
 		page = await openPage(`${server.address}?render`, { width: 1280, height: 720, onMessage: (note) => notes.add(note) })
 		if (!(await page.evaluate('Boolean(window.stage)'))) raise('the scene does not load stage.js. Add <script src="stage.js"></script> before <main>')
-		const plan = await page.evaluate('stage.studio.open()')
+		const plan = await page.evaluate('stage.studio.open()', { label: 'preparing the scene and media' })
 		for (const problem of plan.problems) notes.add(problem)
 		const close = async () => {
 			await page.close()

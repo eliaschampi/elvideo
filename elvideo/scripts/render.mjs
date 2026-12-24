@@ -5,22 +5,24 @@
 // Needs Node 22, ffmpeg and a Chromium browser (EL_FFMPEG and EL_BROWSER for unusual places).
 // --draft skips motion blur and halves the size. Exit 0 with a film, 2 without one.
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { existsSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { browser, Problem, raise, run, tool } from './lib/machine.mjs'
+import { browser, onExit, Problem, raise, run, tool } from './lib/machine.mjs'
 import { serve, studio } from './lib/studio.mjs'
 
 const LOUDNESS = -14 // LUFS. Phones play it without turning it down.
 const PEAK = 0.79 // -2 dB, so the peaks AAC adds stay under -1 dBTP
+// At 192k ffmpeg's encoder put a burst of its own beside some low blows, up to 1.8 dB. Without noise substitution, 256k added none in 50 trials.
+const AAC = ['-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-ar', '48000']
 
 /** Reads the loudness of the mix and answers with the filter that brings it to the target without breaking the peaks. */
 async function level(sound) {
 	const { stderr } = await run(tool('ffmpeg'), ['-hide_banner', '-i', sound, '-af', 'ebur128', '-f', 'null', '-'])
 	const loudness = Number(stderr.match(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:)/)?.[1] ?? -70)
 	const gain = loudness < -60 ? 0 : Math.min(30, LOUDNESS - loudness)
-	return `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=${PEAK}:level=false:attack=2:release=60,aresample=48000`
+	// The limiter looks 2 ms ahead and hands everything over that late. Left there, a loop would have a hole where it closes.
+	return `volume=${gain.toFixed(2)}dB,aresample=192000,apad=pad_len=384,alimiter=limit=${PEAK}:level=false:attack=2:release=60,atrim=start_sample=384,asetpts=N/SR/TB,aresample=48000`
 }
 
 async function play(scene) {
@@ -34,10 +36,17 @@ async function play(scene) {
 
 async function film(scene, target, { draft, from, to }) {
 	const began = performance.now()
-	const work = mkdtempSync(join(tmpdir(), 'elvideo-film-'))
+	if (existsSync(target) && existsSync(scene) && realpathSync(target) === realpathSync(scene)) raise('the output would replace the scene. Choose another name')
+	if ((from ?? 0) < 0) raise('--from cannot be negative')
+	const work = mkdtempSync(join(dirname(target), '.elvideo-film-'))
 	const sound = join(work, 'mix.wav')
 	const waiting = new Map()
 	let encoder
+	const remove = () => rmSync(work, { recursive: true, force: true, maxRetries: 3 })
+	const release = onExit(() => {
+		encoder?.kill('SIGKILL')
+		remove()
+	})
 	let next = 0
 	let writing = Promise.resolve()
 	/** Frames can arrive out of order. Each answer waits until its frame is written, which keeps the page from running ahead. */
@@ -48,7 +57,7 @@ async function film(scene, target, { draft, from, to }) {
 			for (; waiting.has(next); next++) {
 				const { bytes: frame, done, failed } = waiting.get(next)
 				waiting.delete(next)
-				if (encoder.exitCode !== null) {
+				if (encoder.exitCode !== null || encoder.signalCode !== null) {
 					failed(new Problem('ffmpeg stopped'))
 					continue
 				}
@@ -65,10 +74,13 @@ async function film(scene, target, { draft, from, to }) {
 		const { width, height, fps, frames, evaluate, notes, recordings } = set
 		if (existsSync(target) && recordings.has(realpathSync(target))) raise(`${target} is a recording of this film. Write to another name`)
 		if (notes.size) raise(`fix the scene first:\n${[...notes].map((note) => `- ${note}`).join('\n')}`)
+		const doubts = set.doubts ?? []
+		for (const [time, note] of doubts.slice(0, 4)) console.error(`${time.toFixed(2)} s  ${note}`)
+		if (doubts.length > 4) console.error(`${doubts.length - 4} more timing questions. Run look.mjs for the full list`)
 		const first = Math.round((from ?? 0) * fps)
 		const last = Math.min(frames, to === undefined ? frames : Math.round(to * fps))
 		if (!(first < last)) raise(`nothing between ${from ?? 0} and ${to} s. The film lasts ${set.seconds} s`)
-		const mixed = await evaluate('stage.studio.sound()')
+		const mixed = await evaluate('stage.studio.sound()', { label: 'mixing sound' })
 		if (mixed.problems.length) raise(`fix the sound first:\n${mixed.problems.map((note) => `- ${note}`).join('\n')}`)
 
 		const draftFile = join(work, 'film.mp4')
@@ -77,22 +89,29 @@ async function film(scene, target, { draft, from, to }) {
 		encoder = spawn(tool('ffmpeg'), [
 			'-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'nv12', '-s', `${width}x${height}`, '-r', String(fps), '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-i', 'pipe:0', ...audio,
 			'-map', '0:v', '-map', '1:a', '-c:v', 'libx264', ...picture, '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-			...(mixed.sound ? ['-af', await level(sound)] : []), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String((last - first) / fps), '-movflags', '+faststart', '-y', draftFile,
+			...(mixed.sound ? ['-af', await level(sound)] : []), ...AAC, '-t', String((last - first) / fps), '-movflags', '+faststart', '-y', draftFile,
 		], { stdio: ['pipe', 'ignore', 'pipe'] })
 		let complaint = ''
 		encoder.stderr.on('data', (chunk) => (complaint += chunk))
 		encoder.stdin.on('error', () => {})
-		encoder.ended = new Promise((done) => encoder.on('close', done))
-		await evaluate(`stage.studio.roll(${first}, ${last}, ${!draft})`).catch((error) => raise(complaint.trim() || error.message))
+		encoder.on('error', (error) => { complaint = error.message })
+		encoder.ended = new Promise((done) => encoder.once('close', done))
+		await evaluate(`stage.studio.roll(${first}, ${last}, ${!draft})`, { label: 'rendering frames' }).catch((error) => raise(complaint.trim() || `${error.message} (frame ${first + next})`))
 		encoder.stdin.end()
-		if ((await encoder.ended) !== 0) raise(`ffmpeg failed: ${complaint.trim()}`)
-		copyFileSync(draftFile, target)
+		const limit = setTimeout(() => { complaint = 'encoder timed out'; encoder.kill('SIGKILL') }, 45_000)
+		if ((await encoder.ended.finally(() => clearTimeout(limit))) !== 0) raise(`ffmpeg failed: ${complaint.trim()}`)
+		if (next !== last - first) raise(`received ${next} of ${last - first} frames`)
+		renameSync(draftFile, target)
 		const size = statSync(target).size / 1e6
 		console.log(`${target}\n${((last - first) / fps).toFixed(2)} s, ${draft ? `${width / 2}x${height / 2} draft` : `${width}x${height}`}, ${fps} fps, ${size.toFixed(1)} MB, ${mixed.sound ? 'with sound' : 'silent'}. Made in ${((performance.now() - began) / 1000).toFixed(0)} s.`)
 	} finally {
 		await set?.close()
-		encoder?.kill()
-		rmSync(work, { recursive: true, force: true })
+		if (encoder) {
+			encoder.kill('SIGKILL')
+			await encoder.ended
+		}
+		remove()
+		release()
 	}
 }
 

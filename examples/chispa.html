@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<!-- direction
+1 who sends it to whom: the one melting at their desk to the one beside them, "baja, ya"
+2 what anyone would make: scoops dropping on a cone, pastel ground, logo at the end
+3 the event: a match is struck on a wafer and its flame freezes. It was an ice pop, on the same stick
+4 matter: raspberry ice that light goes through, blackberry glaze thick and wet
+5 two colors: red heat, and the cold turquoise that takes the frame from it
+6 the last frame: a drop of the glaze is the dot of the i
+-->
+<script src="stage.js"></script>
+<style>
+main { background: #ff4713; --room: #ff4713; color: #3a0a63 }
+#cold { position: absolute; inset: 0; background: #0fd8c4; clip-path: circle(calc(var(--flood, 0) * 1%) at 50% 41%) }
+#pop { --wall: .8; --light-soft: .3 }
+#word { --wall: .3; --light-soft: .3; font: 900 296px/1 "Arial Rounded MT Bold", "Arial Black", sans-serif }
+canvas { position: absolute; inset: 0 }
+</style>
+<main data-size="1080x1920" data-fps="30" data-grain=".02" data-glow=".07">
+<script type="text/guion">
+raspa .7 | | un fósforo gigante se raspa contra un barquillo
+frio 2.4 | | la llama se congela y es una paleta, las chispas caen de colores
+muerde 1.9 | | el mordisco deja una gota de glaseado
+marca 1 | Chispa | la gota pone el punto de la i
+</script>
+<div id="cold"></div>
+<canvas data-solid id="pop"><script type="x-shader/solid">
+uniform float px, py, tilt, turn, big, away, burn, freeze, pour, land, bite, crumbs, drip, chill;
+float mouth(vec2 p) {
+	p -= vec2(.33, .47);
+	return min(min(length(p) - .2, length(p - vec2(-.21, .08)) - .14), length(p - vec2(.05, -.23)) - .14) + (1. - bite) * .5;
+}
+vec3 own(vec3 p) { p -= vec3(px, py, 0); p.xy *= rot(tilt); p.xz *= rot(turn); return p / big; }
+float edge(float x) { // how low the glaze has run at each place
+	vec4 at = (x - vec4(-.24, -.07, .1, .27)) / .062; at *= at;
+	return mix(.62, .1, pour) - dot(exp(-at * at), vec4(.34, .2, .27, .15)) * smoothstep(.35, 1., pour);
+}
+vec2 map(vec3 p) {
+	vec2 r = vec2(9, 0);
+	if (away < 1.) {
+		vec3 w = p - vec3(0, -.4 - away * 1.7, -.2); w.xy *= rot(-.24);
+		vec2 g = abs(fract((w.xy * rot(.785)) * 5.2) - .5);
+		r = vec2((sdRoundBox(w, vec3(2.5, .37, .1), .05) - .026 * smoothstep(.13, .02, .5 - max(g.x, g.y))) * .8, 5);
+	}
+	vec3 cut = p - vec3(px + .26 * big, py + .78 * big, .1) + vec3(0, 2.6 * crumbs * crumbs, 0);
+	float cloud = length(cut) - 2.6 * crumbs - .15;
+	if (crumbs > 0. && crumbs < 1.) r.x = min(r.x, max(cloud, .1));
+	if (crumbs > 0. && crumbs < 1. && cloud < .1) for (float i = 0.; i < 9.; i++) {
+		vec3 k = cut - vec3(hash(i) * 1.5 + .1, hash(i + 20.) * 1.9 - .1, hash(i + 40.) * 1.6 - .3) * crumbs;
+		k.xy *= rot(i + crumbs * 9.); k.yz *= rot(i * 2. + crumbs * 6.);
+		r = opU(r, vec2(sdRoundBox(k, vec3(.05, .034, .04) * (.5 + hash(i + 7.)), .012), i < 6. ? 4. : 2.));
+	}
+	vec3 q = own(p), b = q - vec3(0, .43, 0);
+	float around = sdBox(q - vec3(0, -.1, 0), vec3(.42, 1.24, .3)); // nothing finer is asked from far away
+	if (around > .15) return opU(r, vec2(around * big, 3));
+	r = opU(r, vec2(sdRoundBox(q + vec3(0, .64, 0), vec3(mix(.045, .08, freeze), .68, mix(.045, .027, freeze)), .02) * big, 3));
+	float ice = sdRoundBox(b, vec3(.35, .5, .145), .145) + .0035 * noise(b * 34.), body = ice;
+	if (freeze < 1.) {
+	float head = sdEllipsoid(q, vec3(.125, .165, .125)) + .006 * noise(q * 22.);
+	vec3 f = q - vec3(sin(q.y * 8. - t * 21.) * .16 * max(q.y, 0.), .13, 0);
+	float up = clamp(f.y / .85, 0., 1.);
+	float fire = (length(vec3(f.x, f.y > 0. ? 0. : f.y, f.z)) - .25 * (1. - up) * (1. + up * 1.3) - .05 * (noise(vec3(q.xy * 6. - vec2(0, t * 11.), t * 4.)) - .4)) * .55;
+	fire = max(fire, f.y - .85);
+	body = mix(mix(head, fire, burn), ice, freeze);
+	}
+	float coat = 9.;
+	if (pour > 0.) { // a shell, so the bite shows the ice inside it
+		coat = smax(smax(sdRoundBox(b, vec3(.376, .526, .17), .167), edge(b.x) - b.y, .07), -ice, .01);
+		if (drip > 0.) coat = smin(coat, sdEllipsoid(b - vec3(-.24, -.25 - drip * .06, .17), vec3(.045, .05 + drip * .015, .045) * (.5 + drip * .6)), .05);
+	}
+	if (bite > 0.) {
+		float m = -mouth(b.xy + .012 * sin(b.z * 30.));
+		body = smax(body, m, .012); coat = smax(coat, m, .012);
+	}
+	r = opU(r, vec2(body * big, 1));
+	r = opU(r, vec2(coat * big, 2));
+	if (land > 0. && coat < .06) { // sprinkles lie on the glaze, whatever its shape
+		vec2 cell = floor(b.xy / .098), c = b.xy - (cell + .5) * .098;
+		float a = hash(cell) * 6.3, s = smoothstep(0., .08, land - hash(cell + 9.)) * step(.36, hash(cell + 4.));
+		vec2 way = vec2(cos(a), sin(a)) * .025;
+		if (s > 0. && abs(cell.x + .5) < 3. && b.y > edge(b.x) + .06 && -mouth(b.xy) < -.03) r = opU(r, vec2((sdCapsule(vec3(c, coat - .004), vec3(-way, 0), vec3(way, 0), .0125 * s)) * big * .7, 10. + floor(hash(cell + 2.) * 4.)));
+	}
+	return r;
+}
+Matter matter(float id, vec3 p, vec3 n) {
+	vec3 q = own(p), b = q - vec3(0, .43, 0);
+	if (id > 9.) return gloss(id < 11. ? hex(0xffd000) : id < 12. ? hex(0x19e0ff) : id < 13. ? hex(0xfff4df) : hex(0xff5fa8));
+	if (id > 4.5) return matte(mix(hex(0xffb545), hex(0xc4640f), smoothstep(.35, .75, fbm(p * 5.)) * .8));
+	if (id > 3.5) return jelly(hex(0xff7d94));
+	if (id > 2.5) { // wood, with its grain along the stick
+		Matter wood = satin(mix(hex(0xffd79a), hex(0xd98f45), smoothstep(.45, .7, noise(vec3(q.x * 40., q.y * 2.5, q.z * 40.)))));
+		wood.coat = .1;
+		return wood;
+	}
+	if (id > 1.5) return gloss(hex(0x4a0b72));
+	Matter ice = jelly(hex(0xff1746));
+	float frost = smoothstep(.42, .72, fbm(b * 7.)) * .24 + smoothstep(.55, .9, fbm(b * 38.)) * .3;
+	ice.color = mix(mix(ice.color, hex(0xffb3c1), frost), hex(0xe9fbff), chill * (.55 + frost));
+	if (bite > 0. && abs(mouth(b.xy)) < .02) { ice.color = mix(hex(0xff6f8c), hex(0xffe3e6), smoothstep(.4, .7, noise(b * 45.))); ice.coat = .4; ice.clear = .55; }
+	vec3 heat = mix(mix(hex(0xfff0a8), hex(0xffb300), smoothstep(-.05, .3, q.y)), hex(0xff5a00), smoothstep(.25, .85, q.y));
+	Matter fire = lit(mix(hex(0xff3d00), heat, smoothstep(.1, .85, n.z)));
+	fire.color *= .15;
+	Matter head = gloss(hex(0xd4002f)); head.rough = .6; head.coat = .35;
+	Matter hot = fire;
+	if (burn < .5) hot = head;
+	if (freeze <= 0.) return hot;
+	return Matter(mix(hot.color, ice.color, freeze), ice.rough, 0., freeze, ice.clear * freeze, hot.glow * (1. - freeze));
+}
+</script></canvas>
+<canvas data-solid id="word" data-text="Chıspa" data-at="#muerde+.5" aria-label="Chispa"><script type="x-shader/solid">
+uniform float grow, hit, dotx, doty, fall, flat_;
+vec2 map(vec3 p) {
+	vec3 q = p - vec3(0, -.47 + hit * .03, 0);
+	// Glaze poured from left to right: each letter swells from its own bones.
+	float full = clamp(grow * 2.4 - (q.x + .5), 0., 1.);
+	float letters = max(sdPuff(q, .95), word(q.xy) + (1. - full) * (1. - full) * .4);
+	vec3 d = q - vec3(dotx, doty + fall, .01);
+	float drop = sdEllipsoid(d, vec3(.047 * (1. + flat_), .05 * (1. - flat_ * .8) * (1. + min(fall, .5) * .7), .047));
+	if (fall > .02) drop = smin(drop, sdCapsule(d, vec3(0), vec3(0, .1 * min(fall * 3., 1.), 0), .008), .06);
+	return vec2(fall > 2. ? letters : min(letters, drop), 0);
+}
+Matter matter(float id, vec3 p, vec3 n) { return gloss(hex(0x4a0b72)); }
+</script></canvas>
+<canvas id="sparks" width="1080" height="1920" data-at="0" data-until="#frio+2.3"></canvas>
+<script>
+stage.move('main', [[0, { flood: 0 }], ['frio+.42', { flood: 112 }, .42]])
+stage.move('#pop', [
+	[0, { px: -.27, py: -.27, tilt: 2.62, turn: 0, big: 1.75, away: 0, burn: 0, freeze: 0, chill: 1, pour: 0, land: 0, bite: 0, drip: 0 }],
+	['raspa', { px: .28 }, .7, 'fall'],
+	['frio', { px: 0, py: -.26, tilt: 0, big: 1.12 }, .5, .22],
+	['frio', { away: 1 }, .55],
+	['frio-.04', { burn: 1 }, .16],
+	['frio+.42', { freeze: 1 }, .3],
+	['frio+.62', { chill: 0 }, .6],
+	['frio+.42', { turn: .5 }, .5, .2],
+	['frio+.8', { pour: 1 }, .95],
+	['frio+1.3', { land: 1 }, .7],
+	['frio+1', { turn: -.42 }, 1.5],
+	['frio+1.1', { big: 1.27, py: -.45 }, 1.4],
+	['muerde', { bite: 1 }, .07],
+	['muerde', { tilt: .16, px: -.05 }, .34, .62],
+	['muerde+.42', { tilt: -.12, px: .09, py: .03, big: .84, turn: .18 }, .7, .2],
+	['muerde+.75', { drip: 1 }, .85],
+	['marca-.3', { drip: 0 }, .08],
+	['marca-.3', { turn: -.12 }, 1.3],
+])
+stage.move('#word', [
+	[0, { grow: 0, hit: 0, flat_: 0 }],
+	['muerde+.55', { grow: 1 }, .85],
+	['marca', { hit: -1, flat_: .5 }, .05],
+	['marca+.05', { hit: 0, flat_: 0 }, .5, .6],
+])
+const [film, pop, word, sparks] = ['main', '#pop', '#word', '#sparks'].map((name) => document.querySelector(name))
+const pen = sparks.getContext('2d')
+const scrape = (t) => -.27 + .55 * Math.min(1, t / stage.at('frio')) ** 2 // where the match is, for its sparks
+stage.on((t) => {
+	const left = stage.at('marca') - t
+	pop.style.setProperty('--crumbs', Math.max(0, t - stage.at('muerde')) / .95)
+	film.style.setProperty('--room', t < stage.at('frio') + .5 ? '#ff4713' : '#0fd8c4')
+	// The dot belongs over the dotless i, whatever the font.
+	const { fontWeight, fontSize, fontFamily } = getComputedStyle(word)
+	pen.font = fontWeight + ' ' + fontSize + ' ' + fontFamily
+	const [all, before, i] = ['Chıspa', 'Ch', 'ı'].map((text) => pen.measureText(text))
+	word.style.setProperty('--dotx', (before.width + i.width / 2 - (all.actualBoundingBoxRight - all.actualBoundingBoxLeft) / 2) / 960)
+	word.style.setProperty('--doty', (i.actualBoundingBoxAscent - (all.actualBoundingBoxAscent - all.actualBoundingBoxDescent) / 2) / 960 + .062)
+	word.style.setProperty('--fall', left > .3 ? 9 : Math.max(0, .5 * (1 - (1 - left / .3) ** 2)))
+})
+// Sparks fly out of the scrape. In the cold they come back as sprinkles.
+const COLORS = ['#ffd000', '#19e0ff', '#fff4df', '#ff5fa8']
+const flying = stage.simulate({ list: [], made: 0 }, (state, dt, t) => {
+	const start = stage.at('frio')
+	const rate = t < start ? 60 + 420 * (t / start) ** 2 : t < start + .08 ? 1500 : 0
+	for (state.made += rate * dt; state.made > 1; state.made--) {
+		const x = 540 + 960 * scrape(t), a = -Math.PI * (.12 + Math.random() * .8), v = 700 + Math.random() * 2100
+		state.list.push({ x, y: 1330 - (x - 540) * .25, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: .16 + Math.random() * .5, c: '#fff3b0' })
+	}
+	if (t > start + 1.05 && t < start + 1.85) for (state.more = (state.more ?? 0) + 95 * dt; state.more > 1; state.more--) state.list.push({ x: 200 + Math.random() * 680, y: -60, vx: 0, vy: 900 + Math.random() * 900, age: 0, life: 1.6, a: Math.random() * 6, w: Math.random() * 14 - 7, c: COLORS[Math.floor(Math.random() * 4)] })
+	for (const s of state.list) { s.age += dt; s.vy += 2600 * dt; s.x += s.vx * dt; s.y += s.vy * dt; if (s.w) s.a += s.w * dt }
+	state.list = state.list.filter((s) => s.age < s.life && s.y < 2100)
+})
+stage.on((t) => {
+	pen.clearRect(0, 0, 1080, 1920)
+	pen.lineCap = 'round'
+	for (const s of flying(t).list) {
+		const fall = s.a !== undefined, half = fall ? 24 : Math.min(60, Math.hypot(s.vx, s.vy) * .02)
+		const a = fall ? s.a : Math.atan2(s.vy, s.vx)
+		if (fall && s.y > 640 && Math.abs(s.x - 540) < 330) continue // it landed on the glaze
+		pen.strokeStyle = s.c
+		pen.lineWidth = fall ? 22 : 9 * (1 - s.age / s.life) + 1
+		pen.beginPath(); pen.moveTo(s.x - Math.cos(a) * half, s.y - Math.sin(a) * half); pen.lineTo(s.x + Math.cos(a) * half, s.y + Math.sin(a) * half); pen.stroke()
+	}
+})
+</script>
+</main>
+</html>

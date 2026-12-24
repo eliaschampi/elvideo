@@ -1,53 +1,42 @@
 ---
 name: elvideo
-description: Make and edit short videos from raw footage, a voice, photos or only an idea. Reads takes as text, cuts by the words people say, animates in HTML with a real camera shutter, mixes sound and measures the finished film. Use for reels, shorts, ads, launch films, explainers, captions, recuts and reviews of a finished video. Skip live streaming and feature-length projects.
+description: Create or edit short videos, motion graphics, animations, ads, app promos, reels and explainers from an idea, script (guion), voice, photos or footage. Lit 3D matter and letters, glass interfaces, physics, seamless loops, cuts by speech, type synced to words, mixed and reviewed MP4s.
 allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/takes.mjs *) Bash(node ${CLAUDE_SKILL_DIR}/scripts/look.mjs *)
 license: MIT
-compatibility: Node 22, ffmpeg and a Chromium 157 browser. Speech, faces and cutouts need macOS 26.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
+  compatibility: "Node 22+, ffmpeg, ffprobe and Chromium 157+. Native transcription, face checks and cutouts use macOS 26+."
 ---
 
-# elvideo film contract
+# elvideo
 
-Follow the person's decisions, then their brand, then these defaults. A film earns its seconds when one person would send it to another. Say one thing, and let the picture say it.
+Follow the brief, brand and approved material. Run `node <skill>/scripts/<name>.mjs` from the project. Edit an existing scene in place when requested. For a trim or fix, touch only that part. For a review, go straight to the file.
 
-Rules with an ID bind. Examples and other numbers are defaults: when the film needs better, do that and say why.
+## Start with one route
 
-## 1. Size the job
-
-- **Touch-up.** A trim, a caption, a level. Change it, render, look once.
-- **Piece.** A new film, or a recut that changes what it says. Take every step below.
-- **Ask first** when it costs money, publishes something, copies a voice, or states a price, a result or a comparison nobody confirmed. Do the rest meanwhile.
-
-## 2. Open the references
-
-Open the file of every row that matches, usually one to three. They hold tested shapes and limits that memory gets wrong. Paths start at this folder.
-
-| The job touches | Open |
+| Input or decision | First move |
 | --- | --- |
-| An idea, a hook, a script, a film that does not work | [Idea](references/idea.md) |
-| Recordings, speech, captions, a recut | [Cut](references/cut.md) |
-| Anything that moves: type, graphics, cutouts, lenses | [Motion](references/motion.md) |
-| A voice, music, effects, loudness | [Sound](references/sound.md) |
-| Other sizes, the parts apps cover, upload, another editor, results | [Delivery](references/delivery.md) |
+| An idea or script to animate | Read [Direction](references/direction.md). Then `start.mjs guion.txt scene.html`, with `--voice voice.wav --language es` for a voice. [Guion](references/guion.md) |
+| A thing with volume, light, 3D letters or physics | [Matter](references/matter.md) |
+| An app, a website, glass | [Interface](references/interface.md) |
+| Type, texture, weight or camera | [Motion](references/motion.md) |
+| Footage or captions | **F1** Read `takes.mjs footage/ --brief`. Pull words or pictures only around a decision. [Cut](references/cut.md) |
+| A mix or another destination | [Sound](references/sound.md) or [Delivery](references/delivery.md) |
 
-## 3. Work in this order
+Open another reference only for a missing decision. The scripts run without reading their code.
 
-1. **Read what was recorded (F1).** `node scripts/takes.mjs <files or folder>` gives the speech as phrases with cut points and everything else as one picture. Never go through a recording frame by frame. The machine mishears names, brands and prices: take those from the person or the product.
-2. **Find the film in it (F2).** Write one line before any scene: who sends this to whom, and with what words. Name the version anyone would make and refuse it. The best sentence is often in the middle of the take.
-3. **Write one scene.** One HTML file holds the cut, the motion and the sound, beside the person's files or where they ask. Anchor graphics to takes by name, never to seconds you added up.
-4. **Rehearse (F3).** `node scripts/look.mjs scene.html` measures it before rendering. Open the picture, answer every lead and do the cold read it prints. Look closer at what changed with `--from 7 --to 9`. If the third round still fights the same problem, the idea is wrong, not the easing.
-5. **Render.** `node scripts/render.mjs scene.html`. `--draft` is for timing, never for judging the look.
-6. **Check the file, not the scene (F4).** `node scripts/look.mjs film.mp4` measures loudness and prints what a machine hears. Compare it with the script word by word: a cut leaves half a syllable, or swallows the *no* that carried the meaning.
-7. **Hand it over.** You see frames and numbers. You do not hear, and you do not laugh. Say which seconds need the person's ears and eyes. `render.mjs scene.html --play` shows them the scene live, with sound.
+## Make and verify
 
-## Always
+1. **F2** For a new film, write the six lines of direction before any code. The guion is the clock, not the picture. Draw every beat, with the tension already in frame zero.
+2. **F3** Run `look.mjs scene.html --brief`. Open its sheet. Check the first picture, readable holds and payoff on mute. Fix blockers and answer each lead in one pass. Check changes with `--from 2 --to 4` or `--at 2.3`. Stop repeating an unchanged check.
+3. Run `render.mjs scene.html film.mp4` once ready. Use `--draft` for timing. Interactive `--play` stays open until stopped.
+4. **F4** Run `look.mjs film.mp4 --brief`. Compare all the speech with the script. Use `--no-speech` for a known wordless track. Name the three worst moments, see them at real size with `--at 2.3 --part 0,420,1080,860`, fix them and export once more. Deliver the file, source, duration, measurements and unresolved moments.
 
-- **F5. Time is the only input.** Every frame depends on `t` and nothing else: no transitions, timers or live data. Then a fix in one second leaves the others as they were.
-- **F6. Faces, hands and the product stay clear.** Words get a place of their own. Text over a face loses both.
-- **F7. A cut keeps the meaning.** Reorder to tell it better, never to make someone say what they did not. Captions carry the person's words, spelled right.
-- **F8. Only facts.** Claims, prices, names and results come from the person or the recording. No invented reviews, numbers or urgency.
-- **F9. Rights.** Music, voices, faces and other people's clips need permission that covers this use. A cloned voice belongs to the person who asked.
-- **F10. Originals stay untouched.** Write new files. Publishing, uploading and paying wait for a clear yes.
-- **Report** the one-line idea, the file, its length and measurements, the leads you left and why, and what nobody has checked.
+## Keep
+
+- **F5** Draw from time alone. Anchor changes to beats and words.
+- **F6** Keep faces, hands and products clear.
+- **F7** Preserve meaning, negations and the speaker's words.
+- **F8** Use verified claims, names and prices.
+- **F9** Confirm rights for clips, music and likenesses. Voice cloning needs explicit consent.
+- **F10** Protect originals. Get authorization before paying, uploading or publishing.

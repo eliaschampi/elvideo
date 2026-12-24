@@ -16,7 +16,7 @@ const examples = readdirSync(SHELF).sort().flatMap((name) => {
 	})
 })
 // What an example may show without teaching something wrong: a bare second, a hold, a silence.
-const HARMLESS = /silence for|has no sound|nothing moves for|first frame is almost empty/
+const HARMLESS = /silence for|nothing moves for|first frame is almost empty/
 
 test('every example works', { concurrency: 3 }, async (suite) => {
 	assert.ok(examples.length >= 7, 'the references lost their examples')

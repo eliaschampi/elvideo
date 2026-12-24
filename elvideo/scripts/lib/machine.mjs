@@ -53,16 +53,62 @@ export function raise(message) {
 	throw new Problem(message)
 }
 
-/** Runs a program to its end. Rejects with the last lines it wrote when it fails. */
-export function run(program, args, { input } = {}) {
+function stopGroup(child) {
+	if (!child.pid) return
+	try {
+		process.kill(-child.pid, 'SIGKILL')
+	} catch (error) {
+		if (error.code !== 'ESRCH') throw error
+	}
+}
+
+const active = new Set()
+const stopAll = () => { for (const stop of [...active].reverse()) stop() }
+function cancel(signal) {
+	process.exit(signal === 'SIGINT' ? 130 : 143)
+}
+/** Exit handlers must be synchronous. Scope them to active work so importing this library changes no signals. */
+export function onExit(stop) {
+	if (!active.size) {
+		process.once('exit', stopAll)
+		process.once('SIGINT', cancel)
+		process.once('SIGTERM', cancel)
+	}
+	active.add(stop)
+	return () => {
+		active.delete(stop)
+		if (active.size) return
+		process.removeListener('exit', stopAll)
+		process.removeListener('SIGINT', cancel)
+		process.removeListener('SIGTERM', cancel)
+	}
+}
+function supervise(child) {
+	child.once('close', onExit(() => stopGroup(child)))
+}
+
+/** Include grandchildren such as the Swift compiler. Wait for the pipes to close before removing their scratch files. */
+export function run(program, args, { input, timeoutMs = 300_000 } = {}) {
 	return new Promise((done, failed) => {
-		const child = spawn(program, args, { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
+		const child = spawn(program, args, { detached: true, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
+		supervise(child)
+		let overdue = false
+		const timer = setTimeout(() => {
+			overdue = true
+			stopGroup(child)
+		}, timeoutMs)
 		const out = []
 		const err = []
-		child.stdout.on('data', (chunk) => out.push(chunk))
-		child.stderr.on('data', (chunk) => err.push(chunk))
+		const collect = (chunks) => (chunk) => {
+			chunks.push(chunk)
+			if (!overdue) timer.refresh()
+		}
+		child.stdout.on('data', collect(out))
+		child.stderr.on('data', collect(err))
 		child.on('error', failed)
 		child.on('close', (code) => {
+			clearTimeout(timer)
+			if (overdue) return failed(new Problem(`${program.split('/').pop()} timed out after ${timeoutMs / 1000} s`))
 			const stderr = Buffer.concat(err).toString()
 			if (code === 0) done({ stdout: Buffer.concat(out), stderr })
 			else failed(new Problem(`${program.split('/').pop()} failed: ${stderr.trim().split('\n').slice(-3).join(' | ')}`))
@@ -96,15 +142,24 @@ export function identity(file) {
 	return digest(resolve(file), size, mtimeMs)
 }
 
-/** A folder filled once per key. It appears under its final name only when complete, so an interrupted run never leaves half a result. */
+// The rename below arbitrates between processes. Within one job even the first build is shared.
+const building = new Map()
 export async function once(kind, key, fill) {
 	const folder = join(CACHE, kind, key)
+	if (building.has(folder)) return building.get(folder)
 	if (existsSync(folder)) {
 		utimesSync(folder, new Date(), new Date()) // the date says when it was last useful
 		return folder
 	}
 	mkdirSync(join(CACHE, kind), { recursive: true })
+	const pending = build(folder, fill).finally(() => building.delete(folder))
+	building.set(folder, pending)
+	return pending
+}
+
+async function build(folder, fill) {
 	const draft = mkdtempSync(`${folder}-`)
+	const release = onExit(() => rmSync(draft, { recursive: true, force: true }))
 	try {
 		await fill(draft)
 		renameSync(draft, folder)
@@ -112,6 +167,8 @@ export async function once(kind, key, fill) {
 		rmSync(draft, { recursive: true, force: true })
 		// Another run can finish the same work first.
 		if (!/^(EEXIST|ENOTEMPTY)$/.test(error.code)) throw error
+	} finally {
+		release()
 	}
 	return folder
 }
@@ -210,15 +267,19 @@ const FLAGS = [
  * Opens a page in a new headless browser with an empty profile.
  * Commands travel over a pipe. The browser closes when the pipe does, so it cannot outlive this script, even one that was killed.
  */
-export async function openPage(address, { width, height, onMessage = () => {} }) {
-	const program = browser() ?? raise('no Chromium browser found. Install one or set EL_BROWSER')
+export async function openPage(address, { width, height, onMessage = () => {}, timeoutMs = 20_000 }) {
+	// A standalone shell has no Dock icon. Keep the regular browser for interactive --play.
+	const shell = process.platform === 'darwin' && join(CACHE, `chrome-headless-shell-mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}`, 'chrome-headless-shell')
+	const program = find([process.env.EL_BROWSER, shell, 'chrome-headless-shell']) ?? browser() ?? raise('no Chromium browser found. Install one or set EL_BROWSER')
 	const profile = mkdtempSync(join(tmpdir(), 'elvideo-'))
 	// Helium disturbs the pixels a page reads back, to hide the visitor. A film has to come out as it was drawn.
 	mkdirSync(join(profile, 'Default'))
 	writeFileSync(join(profile, 'Default/Preferences'), JSON.stringify({ helium: { noise: { enabled: false } } }))
 	const flags = [...FLAGS, `--user-data-dir=${profile}`]
+	if (program.endsWith('chrome-headless-shell')) flags.push('--enable-gpu')
 	if (process.env.CI) flags.push('--no-sandbox', '--enable-unsafe-swiftshader') // hosted runners forbid the browser's own sandbox and have no graphics card
 	const child = spawn(program, [...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: true })
+	supervise(child)
 	const [commands, answers] = child.stdio.slice(3)
 	const waiting = new Map()
 	const listeners = new Set()
@@ -249,13 +310,22 @@ export async function openPage(address, { width, height, onMessage = () => {} })
 		if (start < chunk.length) pieces.push(chunk.subarray(start))
 	})
 	let last = 0
-	const send = (method, params = {}, sessionId) => new Promise((done, failed) => {
-		waiting.set(++last, { done, failed })
-		commands.write(`${JSON.stringify({ id: last, method, params, sessionId })}\0`)
+	const send = (method, params = {}, sessionId, { timeoutMs: limit = timeoutMs, label = method } = {}) => new Promise((done, failed) => {
+		const id = ++last
+		const timer = setTimeout(() => {
+			waiting.delete(id)
+			failed(new Problem(`${label} timed out after ${limit / 1000} s without progress`))
+		}, limit)
+		const finish = (answer) => (value) => {
+			clearTimeout(timer)
+			answer(value)
+		}
+		waiting.set(id, { done: finish(done), failed: finish(failed), timer })
+		commands.write(`${JSON.stringify({ id, method, params, sessionId })}\0`)
 	})
 	const close = async () => {
 		// The launcher can be a shell script, so a browser that ignores the pipe is ended with its whole group.
-		const force = setTimeout(() => process.kill(-child.pid, 'SIGKILL'), 4000)
+		const force = setTimeout(() => stopGroup(child), 4000)
 		commands.end()
 		await ended
 		clearTimeout(force)
@@ -281,9 +351,13 @@ export async function openPage(address, { width, height, onMessage = () => {} })
 		const loaded = new Promise((done) => (arrived = done))
 		const { errorText } = await tell('Page.navigate', { url: address })
 		if (errorText) raise(`cannot open the scene: ${errorText}`)
-		await Promise.race([loaded, ended.then(() => raise('the browser closed too early'))])
-		const evaluate = async (expression) => {
-			const { result, exceptionDetails } = await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+		let loadTimer
+		const late = new Promise((_, fail) => {
+			loadTimer = setTimeout(() => fail(new Problem('page load timed out. Check external scripts, fonts and images')), timeoutMs)
+		})
+		await Promise.race([loaded, ended.then(() => raise('the browser closed too early')), late]).finally(() => clearTimeout(loadTimer))
+		const evaluate = async (expression, { timeoutMs = 45_000, label = 'scene script' } = {}) => {
+			const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId, { timeoutMs, label })
 			if (exceptionDetails) raise((exceptionDetails.exception?.description ?? exceptionDetails.text).split('\n')[0].replace(/^Error: /, ''))
 			return result.value
 		}
@@ -293,7 +367,11 @@ export async function openPage(address, { width, height, onMessage = () => {} })
 			const { data } = await tell('Page.captureScreenshot', { format: 'jpeg', quality: 84, captureBeyondViewport: true, clip: { x: 0, y: 0, width: wide, height: high, scale: 1 } })
 			return Buffer.from(data, 'base64')
 		}
-		return { evaluate, photograph, close }
+		// A long render may run for hours as long as it keeps delivering frames.
+		const progress = () => {
+			for (const { timer } of waiting.values()) timer.refresh()
+		}
+		return { evaluate, photograph, close, progress }
 	} catch (error) {
 		await close()
 		throw error

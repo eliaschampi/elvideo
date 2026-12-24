@@ -1,9 +1,28 @@
 // Measures a scene from inside its page: what can be read, what is covered, what stands still. look.mjs runs it.
-window.inspect = async ({ width, height, fps, frames, tiles, tile, glance, first, last, close }) => {
+/** Pictures of some frames at the size of a tile, whole or only one part of them. */
+window.photograph = async (frames, [width, height], part) => {
+	const plate = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')
+	plate.imageSmoothingQuality = 'high'
+	for (const [index, frame] of frames.entries()) {
+		const film = await window.stage.studio.still(frame, true)
+		plate.drawImage(film, ...(part ?? [0, 0, film.width, film.height]), 0, 0, width, height)
+		const blob = await new Promise((done) => plate.canvas.toBlob(done, 'image/jpeg', 0.88))
+		await fetch(`@tile/${index}`, { method: 'POST', body: blob })
+		await fetch('@progress', { method: 'POST' })
+	}
+}
+
+window.inspect = async ({ width, height, fps, frames, glance, first, last }) => {
 	const { studio } = window.stage
 	const main = document.querySelector('main')
 	const leads = []
 	const lead = (frame, message) => leads.push([Number((frame / fps).toFixed(2)), message])
+	let lastUpdate = performance.now()
+	const progress = () => {
+		if (performance.now() - lastUpdate < 5000) return
+		lastUpdate = performance.now()
+		return fetch('@progress', { method: 'POST' })
+	}
 	const step = Math.max(1, Math.round(fps / 6))
 	const samples = []
 	for (let frame = first; frame < last; frame += step) samples.push(frame)
@@ -15,29 +34,34 @@ window.inspect = async ({ width, height, fps, frames, tiles, tile, glance, first
 		return context
 	}
 
-	const plate = page(...tile)
-	for (const [index, frame] of tiles.entries()) {
-		await picture(plate, frame, true)
-		const blob = await new Promise((done) => plate.canvas.toBlob(done, 'image/jpeg', 0.88))
-		await fetch(`@tile/${index}`, { method: 'POST', body: blob })
-	}
-	if (close) return {}
-
 	// ---- Text: where it is, how large, for how long ----------------------------------------------------
 
 	const bare = document.createElement('style')
 	bare.textContent = 'main[data-bare] * { -webkit-text-fill-color: transparent !important }'
 	document.head.append(bare)
 
-	/** Each text people read as one thing, with its text nodes. Text marked aria-hidden is decoration. */
+	/** Each text people read as one thing. Text marked aria-hidden is decoration. */
 	const texts = new Map()
-	const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
-	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+	const owners = new WeakMap()
+	const ownerOf = (node) => {
 		let owner = node.parentElement
-		if (!node.data.trim() || owner.closest('script, style, template, [aria-hidden="true"]')) continue
+		if (owner.closest('script, style, template, [aria-hidden="true"]')) return null
 		while (!owner.matches('.line') && getComputedStyle(owner).display.startsWith('inline') && owner.parentElement !== main) owner = owner.parentElement
-		if (!texts.has(owner)) texts.set(owner, { owner, nodes: [], seen: [], settled: [] })
-		texts.get(owner).nodes.push(node)
+		return owner
+	}
+	/** Shows one moment and finds the text nodes it has: a scene may write a number anew every time. */
+	const turn = (frame) => {
+		studio.seek(frame / fps)
+		for (const text of texts.values()) text.nodes = []
+		const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			if (!node.data.trim()) continue
+			if (!owners.has(node)) owners.set(node, ownerOf(node))
+			const owner = owners.get(node)
+			if (!owner) continue
+			if (!texts.has(owner)) texts.set(owner, { owner, nodes: [], seen: [], settled: [] })
+			texts.get(owner).nodes.push(node)
+		}
 	}
 
 	/** How visible an element is, how much its ancestors enlarge it and how many degrees they turn it, at the moment the page shows. */
@@ -57,13 +81,13 @@ window.inspect = async ({ width, height, fps, frames, tiles, tile, glance, first
 	const inks = new Map()
 	/** What of a row is ink, from its top to its bottom, 0 to 1. The rest is room for accents and tails this text may not have. */
 	function ink(node) {
-		if (inks.has(node)) return inks.get(node)
+		if (inks.get(node)?.data === node.data) return inks.get(node).share
 		const style = getComputedStyle(node.parentElement)
 		pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
 		const text = { uppercase: node.data.toLocaleUpperCase(), lowercase: node.data.toLocaleLowerCase() }[style.textTransform] ?? node.data
 		const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down, actualBoundingBoxAscent: high, actualBoundingBoxDescent: low } = pen.measureText(text)
 		const share = [(up - high) / (up + down), (up + low) / (up + down)]
-		inks.set(node, share)
+		inks.set(node, { data: node.data, share })
 		return share
 	}
 
@@ -116,17 +140,36 @@ window.inspect = async ({ width, height, fps, frames, tiles, tile, glance, first
 		return box
 	}
 
+	// What is seen besides words. A box that holds a text is still that text, and a box as large as the frame is the ground.
+	const things = [...main.querySelectorAll('*')].filter((element) => {
+		if (element.closest('script, style, template, audio, defs, [data-rehearsal]')) return false
+		if (element.matches('svg, img, canvas')) return true
+		const { backgroundColor, backgroundImage, borderTopWidth, boxShadow } = getComputedStyle(element)
+		return !element.textContent.trim() && !element.closest('svg') && (backgroundImage !== 'none' || boxShadow !== 'none' || borderTopWidth !== '0px' || !/^rgba\(.*, 0\)$/.test(backgroundColor))
+	})
+	const seesThing = () => {
+		const known = new Map()
+		return things.some((element) => {
+			const box = area(cross(element.getBoundingClientRect(), frameBox)) / (width * height)
+			return box > 0.004 && (box < 0.9 || element.matches('svg, img, canvas')) && standing(element, known).alpha > 0.3
+		})
+	}
+	const wordy = []
 	for (const frame of samples) {
-		studio.seek(Math.min(frame + 1, frames - 1) / fps)
+		await progress()
+		turn(Math.min(frame + 1, frames - 1))
 		const next = new Map([...texts.values()].map((text) => [text, measure(text)]))
-		studio.seek(frame / fps)
+		turn(frame)
 		for (const text of texts.values()) {
 			const now = measure(text)
 			if (!now.rows.length || covered(now.rows, [frameBox]) < total(now.rows) * 0.05) continue
 			text.seen.push(frame)
-			if (apart(now, next.get(text))) text.settled.push({ frame, ...now })
+			if (next.has(text) && apart(now, next.get(text))) text.settled.push({ frame, ...now })
 		}
+		if (!seesThing()) wordy.push(frame)
 	}
+	const alone = (wordy.length * step) / fps
+	if (texts.size > 2 && alone >= 3 && wordy.length > samples.length * 0.6 && !main.querySelector('script[type="x-shader/lens"], [data-rehearsal]')) lead(wordy[0], `words alone on a flat ground for ${alone.toFixed(1)} s. What does the viewer see happen?`)
 
 	const small = Math.min(width, height) * 0.03
 	const tall = height > width * 1.5
@@ -171,6 +214,7 @@ window.inspect = async ({ width, height, fps, frames, tiles, tile, glance, first
 	const full = page(width, height)
 	const waiting = [...texts.values()].filter(({ middle }) => middle)
 	while (waiting.length) {
+		await progress()
 		const { frame } = waiting[0].middle
 		const together = waiting.filter(({ settled }) => settled.some((now) => now.frame === frame))
 		together.forEach((text) => waiting.splice(waiting.indexOf(text), 1))
@@ -214,7 +258,7 @@ window.inspect = async ({ width, height, fps, frames, tiles, tile, glance, first
 		const { element } = item
 		for (const [order, boxes] of (answers[index] ?? []).entries()) {
 			if (!boxes?.length) continue
-			studio.seek(own[order] / fps)
+			turn(own[order])
 			const frame = element.getBoundingClientRect()
 			const { objectFit, objectPosition } = getComputedStyle(element)
 			const scale = [frame.width / element.width, frame.height / element.height]
@@ -244,12 +288,34 @@ window.inspect = async ({ width, height, fps, frames, tiles, tile, glance, first
 	const wall = Object.assign(document.createElement('canvas'), { width: across * Math.ceil(samples.length / rows), height: down * rows }).getContext('2d')
 	wall.imageSmoothingQuality = 'high'
 	const place = (index) => [across * Math.floor(index / rows), down * (index % rows), across, down]
-	for (const [index, frame] of samples.entries()) wall.drawImage(await studio.still(frame, false), ...place(index))
+	for (const [index, frame] of samples.entries()) {
+		await progress()
+		wall.drawImage(await studio.still(frame, false), ...place(index))
+	}
 	const glances = new Uint8Array(samples.length * across * down)
+	let colored = 0
 	for (const index of samples.keys()) {
 		const { data } = wall.getImageData(...place(index))
-		for (let dot = 0; dot < across * down; dot++) glances[index * across * down + dot] = 0.2126 * data[dot * 4] + 0.7152 * data[dot * 4 + 1] + 0.0722 * data[dot * 4 + 2]
+		for (let dot = 0; dot < across * down; dot++) {
+			const [red, green, blue] = [data[dot * 4], data[dot * 4 + 1], data[dot * 4 + 2]]
+			glances[index * across * down + dot] = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+			if (Math.max(red, green, blue) - Math.min(red, green, blue) > 60) colored++
+		}
 	}
+	const vivid = colored / glances.length
+	if (!clips.length && vivid < 0.06 && !main.querySelector('[data-rehearsal]')) lead(first, `only ${Math.round(vivid * 100)} % of the picture has color, the rest is pale, gray or black. Is that this subject, or a habit?`)
 	await fetch('@glances', { method: 'POST', body: glances })
-	return { leads, step: step / fps, texts: [...texts.values()].filter(({ seen }) => seen.length).map(({ seen }) => [seen[0] / fps, (seen.at(-1) + step) / fps]) }
+
+	// ---- The join of a loop ----------------------------------------------------------------------------------
+
+	let closes = false
+	if (main.dataset.loop !== undefined && first === 0 && last === frames) {
+		const small = page(Math.round(width / 4), Math.round(height / 4))
+		const views = []
+		for (const frame of [frames - 2, frames - 1, 0, 1]) views.push((await picture(small, Math.max(0, frame), false)).getImageData(0, 0, small.canvas.width, small.canvas.height).data)
+		const [before, across, after] = [0, 1, 2].map((index) => views[index].reduce((sum, value, dot) => sum + Math.abs(value - views[index + 1][dot]), 0) / views[index].length)
+		closes = across < Math.max(before, after) * 1.6 + 0.6
+		if (!closes) lead(frames - 1, `the loop jumps: from the last frame to the first the picture changes by ${across.toFixed(1)}, and by ${Math.max(before, after).toFixed(1)} between their neighbors`)
+	}
+	return { leads, closes, step: step / fps, texts: [...texts.values()].filter(({ seen }) => seen.length).map(({ seen }) => [seen[0] / fps, (seen.at(-1) + step) / fps]) }
 }

@@ -81,3 +81,12 @@ test('the server of a scene gives only what is beside it, and only to who has th
 		close()
 	}
 })
+
+test('a mistaken output path cannot destroy the scene itself', async () => {
+	const file = scene('important', main('<section data-for=".2">Original</section>'))
+	const before = readFileSync(file)
+	const { status, stderr } = await skill('render.mjs', file, file)
+	assert.equal(status, 2, stderr)
+	assert.match(stderr, /scene|source/)
+	assert.deepEqual(readFileSync(file), before)
+})

@@ -1,39 +1,53 @@
 # Sound
 
-A film has to work mute, because many first seconds are. Then sound makes it land.
+## Voice
 
-## What the mix already does
+Keep the original delivery when it matters. For a new recording, give the speaker short lines and leave a pause before the turn. For a requested synthetic voice use an authorized tool and a voice cleared for the intended use. Confirm before saving or cloning a voice, spending or uploading. The skill itself accepts local files.
 
-Rumble under 80 Hz goes. Every recording comes to the same strength, and a fader rides quiet words up and loud ones down, 7 dB at most. Music goes down while somebody speaks. The film leaves at −14 LUFS with its peaks under −1 dBTP. Do not do any of this again by hand.
+Use `start.mjs guion.txt scene.html --voice voice.wav --language es`. Add `--words words.json` for word times supplied as `[[0.2,0.5,"Hola"],…]`. The written script controls spelling. Listen at reported mismatches. A cut that loses a syllable may still produce a plausible transcript.
 
-| On the element | Does |
+Keep macOS `say` out of client deliverables unless the applicable voice license explicitly covers that use. A test fixture grants no rights for publication.
+
+## Mix
+
+The mixer filters rumble on voices, evens levels and rides changes in volume. The encoder aims for −14 LUFS with headroom for AAC. Transients and silence can move the result. Measure the actual MP4.
+
+| On a recording | Use |
 | --- | --- |
-| `muted` | Keeps the picture only |
-| `data-volume=".6"` | Its level next to the others |
-| `data-fade=".4 1"` | Seconds to come in and to go out |
-| `<audio src="song.wav" data-duck="12">` | Music, 12 dB lower under the voice |
-| `data-sound="thud .34 1.2"` | A made sound, the seconds it waits after the element starts to move, its level |
+| `muted` | Picture only |
+| `data-volume=".6"` | Relative level |
+| `data-fade=".4 1"` | Fade in and out in seconds |
+| `<audio src="bed.wav" data-duck="12">` | A cleared bed, lowered by 12 dB under speech |
+| `<audio src="hit.wav" data-at="#turn" data-duck="0">` | An isolated effect on the cut, outside the speech processor |
 
-The made sounds are `tick`, `pop`, `thud`, `snap`, `whoosh`, `rise` and `bell`. They come from physics, not from files, so there is nothing to license, and each one is heard from the side where its element is. Use them for what touches, lands or breaks. A whoosh on every cut is the sound of a template.
+`data-sound="thud .34 .8"` on an element plays a made sound .34 s after it starts, at .8 of its level. The made sounds are `tick`, `pop`, `thud`, `snap`, `whoosh`, `rise` and `bell`. They follow their element. Keep quiet where it sets up an impact.
 
-## The voice
+## A bed made in code
 
-1. **The person's own.** Nothing else sounds like them. A phone at a hand's width, in a room with clothes and curtains, is enough. Give them the text in short lines, written the way they talk, and ask for the whole thing twice.
-2. **A voice already recorded.** Search the takes before writing a script. People say it better when they are not reading.
-3. **A synthetic one**, when the person chooses it and its license covers this use.
+`stage.score(write, 10)` writes music with Web Audio over the whole film and lowers it by 10 dB under speech. `pad(audio, out, second, length, notes, level)` holds a chord that fades into the next one, with 60 as the middle C. The made sounds take `(audio, out, second)`, and `bell` a note too: choose one of the chord. Others are built with `shaped(audio, source, out, level, second, length)`, a blow that dies away, over `tone(audio, 'sine', second, length)` or `noise(audio, second, length)`. `sample(src, from, length)` reads a recording. With `data-loop` on `main`, what still rings at the end sounds over the beginning.
 
-| Synthetic voice | Price | For a business |
-| --- | --- | --- |
-| Qwen3-TTS, Kokoro | Free, on this computer, after a large download | Yes, Apache-2.0 |
-| ElevenLabs | From 6 USD a month | On a paid plan. What was made on the free one stays without commercial rights |
-| F5-TTS, XTTS-v2 | Free | No |
-| The Mac's own `say` | Free | No. Apple allows personal, non-commercial use. Good for timing a draft |
+```html
+<style>
+main { background: #ff5a36 }
+#sun { position: absolute; left: 340px; top: 700px; width: 400px; height: 400px; border-radius: 50%; background: #ffe14d }
+</style>
+<main data-size="1080x1920" data-fps="30" data-seconds="8" data-loop>
+	<div id="sun"></div>
+	<script>
+	stage.on((t) => { sun.style.scale = 1 + .3 * Math.sin(t * Math.PI / 2) })
+	stage.score((audio, out, { pad, bell }) => {
+		for (const [bar, notes] of [[45, 52, 57, 60], [41, 48, 57, 64]].entries()) pad(audio, out, bar * 4, 4, notes)
+		bell(audio, out, 4, 72)
+	}, 10)
+	</script>
+</main>
+```
 
-Checked in December 2026: read the license again before relying on it. Ask before downloading or paying (F10). A synthetic voice comes in as any recording, `<audio src="voice.wav">`, and captions find their times in it.
+Chords change where the picture changes. A bed that nobody has heard is a guess: say so, or ask who can listen.
 
-## Sound arrives first
+## Lead the cut
 
-A cut feels smooth when the next voice starts before its picture. Take the same time from both, so lips stay in place:
+Let the next voice arrive .4 seconds before its picture. Take the same amount from the source to keep lips in sync.
 
 ```html
 <main data-size="1080x1920" data-fps="30">
@@ -45,42 +59,13 @@ A cut feels smooth when the next voice starts before its picture. Take the same 
 
 ## The sounds of the thing itself
 
-The best music for a product is the product. Where nobody speaks, `takes.mjs` lists taps, clicks and zips with their seconds. Cut one and play it as an instrument:
+`takes.mjs` lists sharp sounds in a wordless recording. Match the latch, tap or impact to the frame of contact. A short slice can travel with an object.
 
 ```html
 <main data-size="1080x1920" data-fps="30">
-	<video src="b.mp4" data-in="0" data-out="2.5" muted></video>
-	<script>
-	stage.score(async (audio, out, { sample }) => {
-		const tap = await sample('b.mp4', 1, .18)
-		for (let beat = 0; beat < 12; beat++) {
-			const hit = new AudioBufferSourceNode(audio, { buffer: tap, playbackRate: [1, 1, 1.5, .75][beat % 4] })
-			hit.connect(out)
-			hit.start(beat * .2)
-		}
-	})
-	</script>
+	<video src="b.mp4" data-for="2.5" muted></video>
+	<audio src="b.mp4" data-at="1" data-in="1" data-for=".3" data-duck="0"></audio>
 </main>
 ```
 
-Then cut on the beat: here every .2 s.
-
-## Written in code
-
-`stage.score(write, 12)` calls `write(audio, out, tools)` once, with a Web Audio context that lasts the whole film; 12 is how many dB it goes down under the voice. The tools are the made sounds, `(audio, out, second)`, and:
-
-- `tone(audio, 'sine', second, length)` and `noise(audio, second, length)` give a source.
-- `shaped(audio, source, out, level, second, length)` gives it a sharp start and a tail.
-- `sample(file, from, length)` gives a piece of a recording.
-
-Horns, rain, a clock, a crowd of ticks: write what the place would sound like, at a tenth of the voice. A quiet place needs its clock or its fridge. Total silence sounds like a fault, unless it comes right before the turn.
-
-## Music and rights
-
-- A song people know needs a license for this use, even for ten seconds, even "for promotion".
-- TikTok offers businesses its Commercial Music Library, chosen inside the app. Render without music when it will be added there.
-- Keep each license beside the film.
-
-## What needs human ears
-
-Nobody has heard the film yet. Name the seconds where a cut touches a word, where a name is said, where the joke lands and where music meets the voice, and ask the person to listen with headphones once and on the phone once.
+Check the first and last syllables, consonants under effects, audible edits and the end of each fade. Only claim a listening check if you actually heard the export.

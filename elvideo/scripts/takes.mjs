@@ -12,6 +12,7 @@ import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { DECODE, digest, each, faces, identity, listen, once, probe, Problem, raise, run, tool, words } from './lib/machine.mjs'
 import { sheet } from './lib/sheet.mjs'
+import { report } from './lib/report.mjs'
 import { line, phrases } from './lib/speech.mjs'
 
 const MEDIA = /^[^.].*\.(mp4|mov|m4v|mkv|webm|avi|mts|mp3|wav|m4a|aac|flac|aiff?)$/i
@@ -20,7 +21,7 @@ const TILES = 36 // on one sheet
 /** Small pictures of the whole recording, one per keyframe, and how blurred each one is. */
 async function moments(file) {
 	const folder = await once('moments', digest(identity(file)), async (draft) => {
-		const { stdout } = await run(tool('ffmpeg'), ['-v', 'error', ...DECODE, '-skip_frame', 'nokey', '-i', file, '-an', '-vf', 'scale=360:-2,blurdetect,metadata=print:key=lavfi.blur:file=-', '-fps_mode', 'passthrough', '-q:v', '4', '-y', join(draft, '%05d.jpg')])
+		const { stdout } = await run(tool('ffmpeg'), ['-v', 'error', ...DECODE, '-skip_frame', 'nokey', '-i', file, '-an', '-vf', 'scale=360:-2:out_color_matrix=bt601:out_range=pc,blurdetect,metadata=print:key=lavfi.blur:file=-', '-fps_mode', 'passthrough', '-q:v', '4', '-y', join(draft, '%05d.jpg')])
 		const list = [...stdout.toString().matchAll(/pts_time:([\d.]+)\s+lavfi\.blur=([\d.]+|nan)/g)].map(([, time, blur], index) => ({ time: Number(time), blur: Number(blur) || 99, picture: `${String(index + 1).padStart(5, '0')}.jpg` }))
 		writeFileSync(join(draft, 'list.json'), JSON.stringify(list))
 	})
@@ -62,7 +63,7 @@ function describe({ file, info, deaf, speaks, phrases: said, taps, people }, num
 }
 
 try {
-	const { values, positionals } = parseArgs({ allowPositionals: true, options: { language: { type: 'string', default: 'es' }, from: { type: 'string' }, to: { type: 'string' } } })
+	const { values, positionals } = parseArgs({ allowPositionals: true, options: { brief: { type: 'boolean' }, language: { type: 'string', default: 'es' }, from: { type: 'string' }, to: { type: 'string' } } })
 	if (!positionals.length) raise('usage: node takes.mjs <file or folder> [...] [--language es] | <file> --from 46 --to 63')
 	const files = positionals.flatMap((path) => {
 		const place = resolve(path)
@@ -77,7 +78,7 @@ try {
 		process.exit()
 	}
 	const takes = await each(files, 3, (file) => read(file, values.language))
-	console.log(takes.map((take, index) => describe(take, index + 1)).join('\n\n'))
+	const descriptions = takes.map((take, index) => describe(take, index + 1))
 
 	const share = Math.max(1, Math.min(6, Math.floor(TILES / takes.length)))
 	const pictures = takes.flatMap(({ seen, info, speaks }, index) => pick(seen, speaks ? Math.min(share, 3) : share, info.seconds).map(({ time, picture }) => ({ file: picture, label: `${index + 1} at ${time.toFixed(1)}` })))
@@ -91,7 +92,10 @@ try {
 		await sheet(target, some, { columns, wide: Math.floor((1240 - (columns - 1) * 4) / columns) })
 		sheets.push(target)
 	}
-	if (sheets.length) console.log(`\n${sheets.map((path) => `Pictures: ${path}`).join('\n')}\nEach tile says recording and second.`)
+	const picturesByFile = sheets.map((path) => `Pictures: ${path}`)
+	const text = descriptions.join('\n\n') + (sheets.length ? `\n\n${picturesByFile.join('\n')}\nEach tile says recording and second.` : '')
+	const rows = descriptions.map((description) => description.split('\n'))
+	report(text, { brief: values.brief, summary: [...rows.map(([title]) => title), ...rows.flatMap(([, ...lines], index) => lines.map((line) => `${index + 1} | ${line}`))], pictures: picturesByFile })
 } catch (error) {
 	console.error(`takes: ${error instanceof Problem || error.code?.startsWith('ERR_PARSE_ARGS') ? error.message : error.stack}`)
 	process.exitCode = 2

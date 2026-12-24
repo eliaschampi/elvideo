@@ -1,6 +1,7 @@
 // The parts that use Apple's own ears and eyes. They run on a Mac with macOS 26 and are skipped elsewhere.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -51,4 +52,12 @@ test('takes read a recording as phrases', { skip }, async (context) => {
 	assert.match(stdout, /Pictures: .*\.jpg/)
 	const words = await skill('takes.mjs', 'said.mp4', '--from', String(phrases[1].from), '--to', '8')
 	assert.match(words.stdout, /^[\d.]+ La /i)
+	writeFileSync(join(folder, 'voice.txt'), 'El gato empujó la taza blanca.\nLa taza cayó al suelo de la cocina.')
+	const start = await skill('start.mjs', 'voice.txt', '--voice', sound, '--size', '360x640')
+	assert.equal(start.status, 0, start.stderr)
+	const pass = await skill('render.mjs', 'voice.html', 'voice.mp4', '--draft')
+	assert.equal(pass.status, 0, pass.stderr)
+	const check = await skill('look.mjs', 'voice.mp4', '--brief')
+	assert.equal(check.status, 0, check.stderr)
+	assert.match(check.stdout, /suelo|cocina/i)
 })

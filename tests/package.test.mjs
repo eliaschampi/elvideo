@@ -16,11 +16,11 @@ const entry = read('elvideo/SKILL.md')
 
 test('the contract and its references stay inside their budget', () => {
 	const size = (path) => statSync(join(ROOT, path)).size
-	assert.ok(size('elvideo/SKILL.md') <= 5400, `SKILL.md has ${size('elvideo/SKILL.md')} bytes`)
+	assert.ok(size('elvideo/SKILL.md') <= 3000, `SKILL.md has ${size('elvideo/SKILL.md')} bytes`)
+	assert.ok(size('elvideo/SKILL.md') + size('elvideo/references/guion.md') <= 7000)
 	const sizes = references.map(size).sort((one, two) => two - one)
-	assert.ok(sizes[0] <= 12000)
-	// About 8,500 tokens for the largest route.
-	assert.ok(size('elvideo/SKILL.md') + sizes[0] + sizes[1] + sizes[2] <= 34000)
+	assert.ok(sizes[0] <= 8500)
+	assert.ok(size('elvideo/SKILL.md') + sizes[0] + sizes[1] + sizes[2] <= 20000)
 })
 
 test('the metadata is what each agent expects', () => {
@@ -28,7 +28,9 @@ test('the metadata is what each agent expects', () => {
 	const field = (name) => head.match(new RegExp(`^${name}: (.*)$`, 'm'))?.[1]
 	assert.equal(field('name'), 'elvideo')
 	assert.ok(field('description').length > 80 && field('description').length <= 1024 && !field('description').includes(': '))
-	assert.ok(field('compatibility').length <= 500)
+	const compatibility = head.match(/^  compatibility: "(.+)"$/m)?.[1]
+	assert.ok(compatibility?.length <= 500 && compatibility.includes('Node 22'))
+	assert.match(head, /^  version: "0\.2\.0"$/m)
 	const openai = read('elvideo/agents/openai.yaml')
 	const [, short] = openai.match(/^ {2}short_description: "(.*)"$/m)
 	assert.ok(short.length >= 25 && short.length <= 64, `${short.length} characters`)
@@ -60,7 +62,7 @@ test('rules are defined once, in order, and nobody cites one that does not exist
 })
 
 test('what the references promise exists in the stage', () => {
-	const stage = read('elvideo/assets/stage.js')
+	const stage = read('elvideo/assets/stage.js') + read('elvideo/assets/solid.js')
 	const text = references.map(read).join('\n')
 	for (const name of new Set([...text.matchAll(/\bdata-([a-z]+)/g)].map(([, found]) => found))) assert.match(stage, new RegExp(`data-${name}\\b|dataset\\.${name}\\b|[{,] ${name}\\b[^\\n]*= element\\.dataset`), `data-${name}`)
 	const sounds = Object.keys(Function(`return ({${stage.match(/const SOUNDS = \{([\s\S]*?)\n\t\}/)[1]}})`)())

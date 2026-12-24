@@ -1,7 +1,10 @@
 // What look.mjs has to notice, and what it has to leave alone.
 import assert from 'node:assert/strict'
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { record, scene, skill } from './kit.mjs'
+import { run, tool } from '../elvideo/scripts/lib/machine.mjs'
+import { film, folder, record, scene, skill } from './kit.mjs'
 
 const look = async (...args) => {
 	const { status, stdout, stderr } = await skill('look.mjs', ...args)
@@ -56,4 +59,78 @@ test('a close look only photographs', async () => {
 	assert.equal(status, 0, stderr)
 	assert.match(stdout, /Picture: .*close-html-at-\.5-1\.5\.jpg/)
 	assert.doesNotMatch(stdout, /Leads|Cold read/)
+	assert.match((await skill('look.mjs', join(folder, 'close.html'), '--at', '.5', '--at', '1.5')).stdout, /close-html-at-\.5-1\.5\.jpg/)
+})
+
+test('silence is told as a fact, because it can be what the brief asks for', async () => {
+	const quiet = scene('mute', page('<section data-for="2"><p>Año en pie</p></section>'))
+	const before = await skill('look.mjs', quiet, '--brief')
+	assert.match(before.stdout, /30 fps, silent, not rendered yet/)
+	const after = await skill('look.mjs', await film(quiet, '--draft'), '--brief', '--no-speech')
+	assert.match(after.stdout.split('\n')[0], /MB, silent$/)
+	for (const { stdout } of [before, after]) assert.doesNotMatch(stdout, /^- .*(sound|silen|loud)/m)
+})
+
+test('a short report keeps all blockers and saves overflow for local search', async () => {
+	const marks = Array.from({ length: 24 }, (_, i) => `<p id="copy${i}" style="font-size:12px;top:${300+45*i}px">a tiny bit of text</p>`).join('')
+	const file = scene('dense', page(`<section data-for="1.3">${marks}</section><script>console.error("asset missing")</script>`))
+	const { status, stdout, stderr } = await skill('look.mjs', file, '--brief')
+	assert.equal(status, 0, stderr)
+	assert.match(stdout, /Blocked: asset missing/)
+	assert.ok(stdout.length < 2200)
+	const path = stdout.match(/Full report: (.+)/)?.[1]
+	assert.ok(path, stdout)
+	assert.match(readFileSync(path, 'utf8'), /copy23/)
+	assert.match(stdout, /Picture: .*jpg/)
+})
+
+test('words alone and a picture without color are questioned, a drawn and colorful one is not', async () => {
+	const words = (more = '') => page(`<section data-for="4">${more}<p style="top:300px">Año en pie</p><p style="top:700px">otra cosa</p><p style="top:1100px">y otra más</p></section>`)
+	const bare = (await look(scene('bare', words()))).join('\n')
+	assert.match(bare, /words alone on a flat ground for 4\.0 s/)
+	assert.match(bare, /only 0 % of the picture has color/)
+	const ball = '<style>main{background:#ffc400!important}</style><canvas data-solid><script type="x-shader/solid">vec2 map(vec3 p) { return vec2(sdSphere(p - vec3(.2, 0, 0), .25), 0); } Matter matter(float id, vec3 p, vec3 n) { return gloss(hex(0xe0102a)); }</script></canvas>'
+	assert.doesNotMatch((await look(scene('drawn', words(ball)))).join('\n'), /words alone|has color/)
+})
+
+test('the sheet of a finished film shows its colors', async () => {
+	const film = await record('flat.mp4', 'color=0x0fd8c4:s=360x640:r=30:d=1')
+	const { stdout } = await skill('look.mjs', film, '--at', '.5')
+	const { stdout: seen } = await run(tool('ffmpeg'), ['-v', 'error', '-i', stdout.match(/Picture: (.+)/)[1], '-vf', 'crop=40:40:200:300,scale=1:1:flags=area,format=rgb24', '-frames:v', '1', '-f', 'rawvideo', 'pipe:1'])
+	assert.ok([15, 216, 196].every((value, index) => Math.abs(value - [...seen][index]) <= 6), [...seen].join())
+})
+
+test('two projects with the same file name keep their own sheets, and the parts of a scene are not called shots', async () => {
+	const one = scene('twin', page('<section data-for="1"><p>una</p></section><section data-for="1"><p>dos</p></section>'))
+	mkdirSync(join(folder, 'other'))
+	const two = join(folder, 'other', 'twin.html')
+	copyFileSync(one, two)
+	const [first, second] = await Promise.all([one, two].map(async (path) => (await skill('look.mjs', path, '--brief')).stdout))
+	assert.notEqual(first.match(/Picture: (.+)/)[1], second.match(/Picture: (.+)/)[1])
+	assert.match(first, /2 sections: 1\.0 1\.0/)
+})
+
+test('a text that the scene writes again at every moment is read like any other', async () => {
+	const count = page('<section data-for="3"><i style="position:absolute;top:300px;width:400px;height:400px;background:#a5361f"></i><p id="count"></p><script>stage.on((t) => { document.querySelector("#count").textContent = t < .5 ? "" : `${Math.min(30, Math.floor(t * 20))} Tierras` })</script></section>')
+	assert.deepEqual((await look(scene('count', count))).filter((line) => line.includes('#count')), [])
+	const low = (await look(scene('count-low', count.replace('id="count"', 'id="count" style="top:1700px"')))).filter((line) => line.includes('#count'))
+	assert.match(low.join('\n'), /in the bottom 20 %/)
+})
+
+test('a part of a moment is seen at its real size, in a scene and in a film', async () => {
+	const file = scene('part', '<style>main{background:#0fd3c0}i{position:absolute;left:200px;top:300px;width:40px;height:30px;background:#e0102a}</style><main data-size="360x640" data-fps="30" data-seconds="1"><i></i></main>')
+	for (const subject of [file, await film(file, '--from', '0', '--to', '.5')]) {
+		const { status, stdout, stderr } = await skill('look.mjs', subject, '--at', '.3', '--part', '200,300,80,60')
+		assert.equal(status, 0, stderr)
+		const { stdout: seen } = await run(tool('ffmpeg'), ['-v', 'error', '-i', stdout.match(/Picture: (.+)/)[1], '-vf', 'format=rgb24', '-frames:v', '1', '-f', 'rawvideo', 'pipe:1'])
+		assert.equal(seen.length, 80 * 60 * 3)
+		const dot = (x, y) => [...seen.subarray((y * 80 + x) * 3, (y * 80 + x) * 3 + 3)]
+		assert.ok(dot(34, 25)[0] > 190 && dot(34, 25)[1] < 60, `inside ${dot(34, 25)}`)
+		assert.ok(dot(46, 25)[0] < 60 && dot(46, 25)[1] > 180, `beside ${dot(46, 25)}`)
+	}
+	for (const [args, said] of [[['--part', '0,0,20,20'], /--part needs the moments/], [['--at', '0', '--part', '300,0,80,60'], /not left,top,width,height inside 360x640/]]) {
+		const { status, stderr } = await skill('look.mjs', file, ...args)
+		assert.equal(status, 2)
+		assert.match(stderr, said)
+	}
 })

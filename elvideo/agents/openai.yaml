@@ -1,4 +1,4 @@
 interface:
   display_name: "elvideo"
-  short_description: "Make and edit short films from footage or an idea"
-  default_prompt: "Use $elvideo to read these recordings, find the film in them, cut it by its words and check the finished file."
+  short_description: "Make motion graphics and edit short films by ear and eye"
+  default_prompt: "Use $elvideo to turn my script and optional voice track into an original short film. Sync the graphics to the words and check the finished MP4."

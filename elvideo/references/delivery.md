@@ -2,11 +2,9 @@
 
 ## The file
 
-`render.mjs` writes an MP4 that every app accepts: H.264 and AAC, 1080×1920, 30 fps, BT.709, −14 LUFS. A minute weighs up to 150 MB. Apps compress it again, so a clean heavy file ends up looking better than a light one.
+`render.mjs scene.html film.mp4` writes H.264 and AAC with the size and frame rate of the scene. Default to 1080×1920 at 30 fps for a vertical short. Protect the originals and choose a fresh output name. It writes up to 2.5 MB per second, and `data-grain` gets there: lower it for a film sent by chat.
 
-`look.mjs film.mp4` measures the file itself. An answer to give before handing it over: is the first picture right, does it hear what was said, does any stretch stay black or silent without a reason?
-
-Limits change. In December 2026 guides agree on 2 min 20 s and 512 MB for free accounts on X. Check the app's help page before relying on a limit.
+`look.mjs film.mp4 --brief` checks the actual file. Read its strip from top to bottom for text timing (scene only), motion and sound. White marks are cut estimates. A wipe can produce more than one. Check the opening, last hold, speech, quiet and any black intervals. Use `--at 0,1.2` for larger pictures, and add `--part 0,420,1080,860` for one piece at its real size: edges, blur and teeth do not show in a small one. For a long report, search the saved text for the specific second.
 
 ## The parts apps cover
 
@@ -22,7 +20,7 @@ Copy the scene, change `data-size` and place things again. Because everything is
 
 ## Labels and permission
 
-- TikTok asks for a label on AI content with realistic images, audio or video, and Meta on photorealistic video and realistic-sounding audio. A drawn scene is neither. A synthetic voice that passes for a person is.
+- Check the destination’s current disclosure rules for synthetic images, voices and video before posting.
 - Whoever appears agreed to this use. For a child, their family did.
 - An ad looks like an ad. Say so where the law or the app asks for it.
 
@@ -32,7 +30,7 @@ Color and voice repair come before the cut. In DaVinci Resolve or any other, tre
 
 ## Keep a log
 
-Nobody knows beforehand which film will travel. What can be known is what happened to the last twenty. Keep `videos.md` beside them, one row for each:
+If the person wants to track results, keep one row per film in their log.
 
 ```md
 | Date | Film | App | Who sends it to whom | What we expected | After a day | After a week | Learned |

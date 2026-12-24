@@ -12,13 +12,17 @@
 	const RATE = 48_000
 	const HAIR = 1e-6
 	const asked = new URLSearchParams(location.search)
+	const here = document.currentScript.src
 	const problems = new Set()
 	const hooks = []
 	const scores = []
 	const lengths = new Map()
+	const beats = new Map()
+	const doubts = []
+	const moves = []
 	let main, fps, width, height, seconds, items, motions
 	let clips = []
-	let film
+	let film, matter
 
 	const complain = (message) => problems.add(message)
 	const named = (element) => {
@@ -42,12 +46,16 @@
 		return ((value ^ (value >>> 14)) >>> 0) / 2 ** 32
 	}
 
-	/** A damped spring as a CSS easing. At 0 it settles without passing its mark; .3 passes it by 5 %, .5 by 16 %. */
-	function spring(bounce = 0) {
+	/** A damped spring from 0 to 1. At 0 it settles without passing its mark; .3 passes it by 5 %, .5 by 16 %. */
+	function ease(bounce = 0) {
 		const damping = 1 - bounce
 		const speed = damping < 1 ? 6.4 / damping : 8.6
 		const turn = speed * Math.sqrt(Math.max(0, 1 - damping ** 2))
-		const at = (time) => 1 - Math.exp(-damping * speed * time) * (turn ? Math.cos(turn * time) + ((damping * speed) / turn) * Math.sin(turn * time) : 1 + speed * time)
+		return (time) => time <= 0 ? 0 : time >= 1 ? 1 : 1 - Math.exp(-damping * speed * time) * (turn ? Math.cos(turn * time) + ((damping * speed) / turn) * Math.sin(turn * time) : 1 + speed * time)
+	}
+	/** The same spring as a CSS easing. */
+	function spring(bounce) {
+		const at = ease(bounce)
 		return `linear(${Array.from({ length: 61 }, (_, index) => (index === 60 ? 1 : at(index / 60).toFixed(4))).join(', ')})`
 	}
 
@@ -57,7 +65,7 @@
 		:root { --snap: ${spring(0.3)}; --drop: ${spring(0.5)}; --glide: ${spring(0)}; --leave: cubic-bezier(.6, 0, .9, .3) }
 		html, body { margin: 0 }
 		main { position: relative; overflow: hidden; contain: strict }
-		section, .clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+		section, .clip, [data-solid] { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
 		main :is(h1, h2, h3, h4, p) { margin: 0; font: inherit }
 		main, main * { transition: none !important } /* a transition runs on its own clock */
 		main audio, main script, main style, main template { display: none }
@@ -67,13 +75,23 @@
 
 	// ---- When everything happens ---------------------------------------------------------------------
 
-	/** "2.5" counts from the owner, "-.3" from the end of the previous sibling, "#fall+.2" from the start of the element with that id. */
+	// "cat", "cat+.2", "cat.pushes", "cat.no:2-.1": an element or a beat, one of its words, which one when it repeats, and an offset.
+	const NAME = /^([\w-]+)(?:(?<!-)\.([\p{L}\p{M}\p{N}_]+)(?::(\d+))?)?\s*([+-].*)?$/u
+	/** The second a name stands for, or why there is none. */
+	function anchor(text) {
+		const [, name, word, place = 1, more = 0] = text.match(NAME) ?? []
+		const beat = beats.get(name)
+		const at = word ? beat?.words.filter((one) => plain(one.text) === plain(word))[place - 1]?.at : (items.find(({ element }) => element.id === name)?.at ?? beat?.at)
+		if (at !== undefined) return { at: at + Number(more) }
+		return { why: word ? (beat ? `the beat ${name} does not say "${word}"${place > 1 ? ` ${place} times` : ''}` : `no beat of the guion is called ${name}`) : `#${name ?? text} must come earlier in the page to be followed` }
+	}
+
+	/** "2.5" counts from the owner, "-.3" from the end of the previous sibling, "#fall+.2" from the start of an element or a beat. */
 	function moment(text, element, owner, cursor) {
-		const [, name, more] = text.match(/^#([\w-]+)\s*([+-].*)?$/) ?? []
-		if (!name) return (/^[+-]/.test(text) ? cursor : owner.at) + Number(text)
-		const other = items.find((item) => item.element.id === name)
-		if (!other) complain(`${named(element)}: #${name} must come earlier in the page to be followed`)
-		return (other?.at ?? owner.at) + Number(more ?? 0)
+		if (!NAME.test(text.slice(1)) || text[0] !== '#') return (/^[+-]/.test(text) ? cursor : owner.at) + Number(text)
+		const { at, why } = anchor(text.slice(1))
+		if (why) complain(`${named(element)}: ${why}`)
+		return at ?? owner.at
 	}
 
 	/** Siblings follow each other; separate parents run side by side. Returns when the last thing inside ends. */
@@ -87,8 +105,9 @@
 			}
 			const flows = element.matches(FLOW)
 			const { at, for: lasts, until, in: from = 0, out, speed = 1, duck } = element.dataset
-			const start = at === undefined ? (flows ? cursor : owner.at) : moment(at, element, owner, cursor)
-			const stop = until === undefined ? undefined : moment(until, element, owner, cursor)
+			const beat = flows ? beats.get(element.id) : undefined
+			const start = at === undefined ? (beat?.at ?? (flows ? cursor : owner.at)) : moment(at, element, owner, cursor)
+			const stop = until === undefined ? (at === undefined && lasts === undefined && out === undefined ? beat?.end : undefined) : moment(until, element, owner, cursor)
 			if ([start, stop ?? 0, from, speed, lasts ?? 0, out ?? 0].some((value) => Number.isNaN(Number(value)))) complain(`${named(element)}: a time is not a number of seconds`)
 			const item = { element, owner, at: onFrame(Math.max(owner.at, start)), from: onFrame(Number(from)), speed: Number(speed) }
 			items.push(item)
@@ -107,10 +126,11 @@
 	function plan() {
 		items = []
 		const root = { element: main, at: 0, from: 0, speed: 1 }
-		const latest = schedule(main, root)
+		const latest = Math.max(schedule(main, root), ...[...beats.values()].map(({ end }) => end))
 		seconds = onFrame(Number(main.dataset.seconds ?? latest))
 		root.end = seconds
 		items.unshift(root)
+		for (const { id, at } of beats.values()) main.style.setProperty(`--${id}`, at)
 		for (const item of items) {
 			item.end = Math.min(item.end ?? Infinity, item.owner?.end ?? seconds)
 			item.element.style.setProperty('--at', item.at)
@@ -124,8 +144,10 @@
 	// ---- Words ---------------------------------------------------------------------------------------
 
 	const plain = (word) => word.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '')
+	const digits = (word) => /^\p{N}+$/u.test(word)
 	/** How different two words sound on paper: 0 for the same, 1 for nothing in common. */
 	function distance(one, two) {
+		if (one && two && digits(one) !== digits(two)) return 0.45 // a machine writes 30 where a person writes thirty
 		let row = Array.from({ length: two.length + 1 }, (_, index) => index)
 		for (let line = 1; line <= one.length; line++) {
 			const next = [line]
@@ -135,27 +157,36 @@
 		return row[two.length] / Math.max(one.length, two.length, 1)
 	}
 
-	/** Gives every written word the time at which it was spoken. The text is the author's; only the clock comes from the recording. */
+	/** Gives every written word the time at which it was spoken, and which heard word gave it. The text is the author's; only the clock comes from the recording. */
 	function align(written, heard) {
+		const script = written.map(plain)
+		const audio = heard.map(({ text }) => plain(text))
+		// Supplied timings and automatic captions usually match word for word.
+		if (script.length === audio.length && script.every((text, i) => text === audio[i])) return heard.map(({ at, end }, i) => [at, end, i])
 		const rows = written.length + 1
 		const columns = heard.length + 1
+		if (rows * columns > 4_000_000) throw new Error('too many words to align at once. Cut the recording or split the script into shorter scenes')
 		const SKIP = 0.6
-		const cost = Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => (row ? 0 : column * SKIP * 0.5)))
-		const step = Array.from({ length: rows }, () => Array(columns).fill(1))
+		let previous = Float64Array.from({ length: columns }, (_, column) => column * SKIP * 0.5)
+		let current = new Float64Array(columns)
+		const step = new Uint8Array(rows * columns)
 		for (let row = 1; row < rows; row++) {
-			cost[row][0] = row * SKIP
+			current[0] = row * SKIP
 			for (let column = 1; column < columns; column++) {
-				const ways = [cost[row - 1][column - 1] + distance(plain(written[row - 1]), plain(heard[column - 1].text)), cost[row - 1][column] + SKIP, cost[row][column - 1] + SKIP * 0.5]
-				cost[row][column] = Math.min(...ways)
-				step[row][column] = ways.indexOf(cost[row][column])
+				const match = previous[column - 1] + distance(script[row - 1], audio[column - 1])
+				const missing = previous[column] + SKIP
+				const best = Math.min(match, missing, current[column - 1] + SKIP * 0.5)
+				current[column] = best
+				step[row * columns + column] = best === match ? 0 : best === missing ? 1 : 2
 			}
+			;[previous, current] = [current, previous]
 		}
 		const times = Array(written.length)
 		let row = written.length
 		let column = heard.length
 		while (row > 0 && column > 0) {
-			const way = step[row][column]
-			if (way === 0) times[row - 1] = [heard[column - 1].at, heard[column - 1].end]
+			const way = step[row * columns + column]
+			if (way === 0) times[row - 1] = [heard[column - 1].at, heard[column - 1].end, column - 1]
 			if (way !== 2) row--
 			if (way !== 1) column--
 		}
@@ -171,12 +202,15 @@
 		return times
 	}
 
-	async function heardWords() {
+	async function heardWords(sources = items) {
 		const heard = []
-		for (const { element, at, end, from, speed } of items) {
+		for (const { element, at, end, from, speed } of sources) {
 			const source = element.dataset.clip ?? (element.matches('audio') ? element.getAttribute('src') : null)
 			if (!source || element.hasAttribute('muted') || element.dataset.duck !== undefined) continue
 			const list = await (await ask(`@words?${new URLSearchParams({ src: element.dataset.words ?? source, language: document.documentElement.lang || 'es' })}`)).json()
+			if (!Array.isArray(list) || !list.every((word, index) => Array.isArray(word) && Number.isFinite(word[0]) && word[0] >= 0 && Number.isFinite(word[1]) && word[1] >= word[0] && typeof word[2] === 'string' && (!index || word[0] >= list[index - 1][0]))) {
+				throw new Error(`${named(element)}: expected word times in order as [[start, end, "word"], ...] in seconds`)
+			}
 			for (const [start, stop, text] of list) {
 				const begins = at + (start - from) / speed
 				if (begins > at - 0.05 && begins < end - 0.05) heard.push({ at: Math.max(at, begins), end: Math.min(end, at + (stop - from) / speed), text })
@@ -189,7 +223,7 @@
 	/** Puts one timed span per word into an element. Times count from the start of the item that holds it. *Stars* mark the word that matters. */
 	function speak(element, words, times, origin) {
 		element.replaceChildren(...words.flatMap((word, index) => {
-			const part = span(/^\*.+\*\W*$/.test(word) ? 'word key' : 'word', word.replaceAll('*', ''))
+			const part = span(/^[^\p{L}\p{N}]*\*.+\*[^\p{L}\p{N}]*$/u.test(word) ? 'word key' : 'word', word.replaceAll('*', ''))
 			part.style.setProperty('--say', Number((times[index][0] - origin).toFixed(3)))
 			part.style.setProperty('--said', Number((times[index][1] - origin).toFixed(3)))
 			return index ? [' ', part] : [part]
@@ -234,6 +268,197 @@
 			}))
 		}
 		plan()
+	}
+
+	// ---- The guion -----------------------------------------------------------------------------------
+
+	/** One beat for each line: "id 2.5 | words | note". The id, the seconds and the note can be left out. The note is for whoever draws. */
+	function read(text) {
+		for (const line of text.split('\n').map((row) => row.trim()).filter(Boolean)) {
+			const fields = line.split(/(?<!\\)\|/).map((part) => part.trim().replaceAll('\\|', '|'))
+			const [head, words] = fields.length > 1 ? fields : ['', fields[0]]
+			const [match, id = `b${beats.size + 1}`, lasts] = head.match(/^([A-Za-z_][\w-]*)?(?:(?:^|\s+)(\d+\.?\d*|\.\d+))?$/) ?? []
+			if (match === undefined) complain(`guion: "${head}" is not a name, or a name and seconds. Write: name 2.5 | words | note`)
+			else if (beats.has(id)) complain(`guion: two beats are called ${id}`)
+			else if (lasts === undefined ? !words : !(Number(lasts) > 0)) complain(`guion: ${id} needs words or how many seconds it lasts`)
+			else beats.set(id, { id, lasts: lasts && Number(lasts), note: fields[2], words: words.split(/\s+/).filter(Boolean).map((word) => ({ text: word })) })
+		}
+	}
+
+	/** Without a voice, words come at the pace of a calm reader and the line then rests. */
+	function pace(list) {
+		let cursor = 0
+		for (const beat of list) {
+			const letters = beat.words.reduce((sum, { text }) => sum + text.length + 1, 0)
+			const length = beat.lasts ?? Math.max(1.2, 0.6 + letters / 15)
+			const rate = Math.min(1 / 15, (length * 0.75) / (letters || 1))
+			beat.at = cursor
+			let said = cursor
+			for (const word of beat.words) {
+				word.at = said
+				word.end = said += (word.text.length + 1) * rate
+			}
+			beat.end = cursor = onFrame(cursor + length)
+		}
+	}
+
+	/** With a voice, each beat starts on its first word. Beats without words take the pauses, or follow the voice at the end. */
+	function follow(list, heard, voiceEnd) {
+		const words = list.flatMap((beat) => beat.words)
+		const used = new Set()
+		align(words.map(({ text }) => text), heard).forEach(([at, end, source], index) => {
+			const known = source !== undefined && distance(plain(words[index].text), plain(heard[source].text)) <= 0.5
+			if (source !== undefined) used.add(source)
+			Object.assign(words[index], { at, end, known: known || !plain(words[index].text) }) // a dash is never heard
+		})
+		if (words.filter(({ known }) => known).length < words.length / 2) complain('guion: the voice says something else. Fewer than half of the written words were heard')
+		let cursor = 0
+		for (const [index, beat] of list.entries()) {
+			beat.at = index ? onFrame(beat.words[0]?.at ?? cursor) : 0
+			cursor = beat.words.at(-1)?.end ?? beat.at + beat.lasts
+			const lost = beat.words.filter(({ known }) => !known).map(({ text }) => text)
+			if (lost.length > 2 && lost.length === beat.words.length) complain(`guion: ${beat.id} was not heard in the voice`)
+			else if (lost.length) doubts.push([beat.at, `guion: ${beat.id} was timed without hearing "${lost.join(' ')}"`])
+		}
+		for (const [index, beat] of list.entries()) {
+			beat.end = list[index + 1]?.at ?? onFrame(Math.max(voiceEnd, beat.words.at(-1)?.end ?? beat.at + beat.lasts))
+			if (beat.end <= beat.at) complain(`guion: the voice leaves no time for ${beat.id}`)
+			else if (beat.lasts && Math.abs(beat.end - beat.at - beat.lasts) > 0.3) doubts.push([beat.at, `guion: ${beat.id} asks for ${beat.lasts} s and the voice gives ${(beat.end - beat.at).toFixed(1)} s`])
+		}
+		// A run nobody wrote is usually a repeated take.
+		let run = []
+		for (let index = 0; index <= heard.length; index++) {
+			if (index < heard.length && !used.has(index)) {
+				run.push(heard[index])
+				continue
+			}
+			if (run.length > 3) doubts.push([run[0].at, `guion: the voice also says "${run.slice(0, 8).map(({ text }) => text).join(' ')}"`])
+			run = []
+		}
+	}
+
+	async function guion() {
+		const written = main.querySelectorAll('script[type="text/guion"]')
+		if (!written.length) return
+		read([...written].map((element) => element.textContent).join('\n'))
+		const list = [...beats.values()]
+		if (!list.length) return complain('guion: it has no beats')
+		// Keep a starter editable by changing only the script. An authored section takes precedence.
+		const template = main.querySelector('template[data-each]')
+		if (template) {
+			for (const { id } of list) {
+				if (document.getElementById(id)) continue
+				const section = document.createElement('section')
+				section.id = id
+				if (template.dataset.each === 'rehearsal') section.dataset.rehearsal = ''
+				section.append(template.content.cloneNode(true))
+				template.before(section)
+			}
+		}
+		const [voice, ...more] = main.querySelectorAll('audio[data-voice]')
+		if (more.length) complain('guion: only one audio can have data-voice')
+		if (!voice) return pace(list)
+		const { at = 0, in: from = 0, out = lengths.get(voice), speed = 1 } = voice.dataset
+		const source = { element: voice, at: Number(at), from: Number(from), speed: Number(speed) }
+		source.end = source.at + (out - source.from) / source.speed
+		if (!(source.end > source.at)) return complain(`${named(voice)}: the voice of the guion needs its times in seconds`), pace(list)
+		const heard = await heardWords([source])
+		if (heard.length && list.some(({ words }) => words.length)) return follow(list, heard, source.end)
+		complain('guion: nobody speaks in the voice')
+		pace(list)
+	}
+
+	/** data-line: the words of the beat around it, or of the one it names, each with its second. */
+	function letter() {
+		for (const holder of main.querySelectorAll('[data-line]')) {
+			let around = holder
+			while (around && !beats.has(around.id)) around = around.parentElement
+			const beat = beats.get(holder.dataset.line || around?.id)
+			if (!beat) complain(`${named(holder)}: data-line finds no beat${holder.dataset.line ? ` called ${holder.dataset.line}` : ' around it'}`)
+			else speak(holder, beat.words.map(({ text }) => text), beat.words.map((word) => [word.at, word.end]), home(holder).at)
+		}
+		const undrawn = [...main.querySelectorAll('[data-rehearsal]')]
+		for (const section of undrawn) for (const slate of section.querySelectorAll('[data-note]')) slate.textContent = beats.get(section.id).note || '?'
+		if (undrawn.length) doubts.push([beats.get(undrawn[0].id).at, `still the gray rehearsal: ${undrawn.map(({ id }) => id).join(', ')}. Draw each in its own <section id="${undrawn[0].id}">, or restyle the template and leave data-each empty`])
+	}
+
+	/** Physics that can be rewound. start is the first state, step(state, dt, t) changes it. Answers with the state at any second. */
+	function simulate(start, step, rate = 120) {
+		const kept = [structuredClone(typeof start === 'function' ? start() : start)]
+		let state = structuredClone(kept[0])
+		let done = 0
+		const advance = (of, dt) => {
+			// Chance inside a step depends on which step it is, so it is the same however the film is walked.
+			const [luck, before] = [Math.random, seed]
+			seed = Math.imul(done + 1, 0x9e3779b1)
+			step(of, dt, done / rate)
+			;[Math.random, seed] = [luck, before]
+		}
+		return (time) => {
+			const wanted = Math.floor(Math.max(0, time) * rate + HAIR)
+			if (wanted < done) {
+				done = Math.floor(wanted / rate) * rate
+				state = structuredClone(kept[done / rate])
+			}
+			while (done < wanted) {
+				advance(state, 1 / rate)
+				if (++done % rate === 0) kept[done / rate] ??= structuredClone(state)
+			}
+			const now = structuredClone(state)
+			const rest = time - done / rate
+			if (rest > HAIR) advance(now, rest) // the shutter looks between two steps
+			return now
+		}
+	}
+
+	/** Prepares what stage.move promised, once every name has its second. */
+	function rig() {
+		for (const { target, stops } of moves) {
+			const element = typeof target === 'string' ? document.querySelector(target) : target
+			if (!element) {
+				complain(`stage.move: nothing here matches ${target}`)
+				continue
+			}
+			const steps = stops.map(([when, values, lasts = 0.6, bounce = 0]) => {
+				const { at, why } = typeof when === 'number' ? { at: when } : anchor(when)
+				if (why) complain(`stage.move: ${why}`)
+				return { at: at ?? 0, values, lasts, curve: typeof bounce === 'function' ? bounce : bounce === 'fall' ? (share) => share * share : ease(bounce) }
+			}).sort((one, two) => one.at - two.at)
+			// Resolve interruptions once. Seeking backwards or forward then samples just one segment per property.
+			const tracks = new Map()
+			const sample = (track, time) => {
+				const segment = track.findLast(({ at }) => at <= time)
+				if (!segment) return track[0].from
+				const { at, from, to, lasts, curve } = segment
+				return time >= at + lasts ? to : from + (to - from) * curve((time - at) / lasts)
+			}
+			// The first stop says where things begin. What it leaves out begins as the page has it.
+			const css = getComputedStyle(element)
+			const [x, y] = css.translate.split(' ')
+			const usual = { x: [x, 0], y: [y, 0], scale: [css.scale, 1], rotate: [css.rotate, 0], opacity: [css.opacity, 1] }
+			const found = (name, to) => {
+				const [text, plain] = usual[name] ?? [css.getPropertyValue(`--${name}`), to]
+				const value = parseFloat(text)
+				return Number.isNaN(value) ? plain : value
+			}
+			for (const [index, { at, values, lasts, curve }] of steps.entries()) {
+				for (const [name, to] of Object.entries(values)) {
+					const track = tracks.get(name) ?? []
+					track.push({ at, from: track.length ? sample(track, at) : index ? found(name, to) : to, to, lasts, curve })
+					tracks.set(name, track)
+				}
+			}
+			hooks.push({ item: items[0], draw(time) {
+				const now = {}
+				for (const [name, track] of tracks) now[name] = sample(track, time)
+				const { x, y, scale, rotate, opacity, ...rest } = now
+				if (x !== undefined || y !== undefined) element.style.translate = `${x ?? 0}px ${y ?? 0}px`
+				if (scale !== undefined) element.style.scale = scale
+				if (rotate !== undefined) element.style.rotate = `${rotate}deg`
+				if (opacity !== undefined) element.style.opacity = opacity
+				for (const [name, amount] of Object.entries(rest)) element.style.setProperty(`--${name}`, amount)
+			} })
+		}
 	}
 
 	function split() {
@@ -350,6 +575,20 @@
 		gain.gain.exponentialRampToValueAtTime(1e-4, start + length)
 		source.connect(gain).connect(out)
 	}
+	/** A held chord for a bed. It comes in over a quarter of its length and leaves over the first quarter of the next one. Notes are semitones, 60 is the middle C. */
+	function pad(audio, out, at, length, notes, level = 0.2) {
+		const edge = Float32Array.from({ length: 33 }, (_, index) => (level / notes.length) * Math.sin((Math.PI * index) / 64))
+		const hand = new GainNode(audio, { gain: 0 })
+		hand.gain.setValueCurveAtTime(edge, at, length / 4)
+		hand.gain.setValueCurveAtTime(edge.toReversed(), at + length, length / 4)
+		hand.connect(new BiquadFilterNode(audio, { type: 'lowpass', frequency: 1100, Q: 0.4 })).connect(out)
+		for (const note of notes) for (const side of [-1, 1]) {
+			const voice = tone(audio, 'triangle', at, length * 1.25)
+			voice.frequency.value = 440 * 2 ** ((note - 69) / 12)
+			voice.detune.value = side * 5
+			voice.connect(new StereoPannerNode(audio, { pan: side * 0.5 })).connect(hand)
+		}
+	}
 	/** Sounds made from physics instead of files: nothing to license, and each one lands on its own frame. */
 	const SOUNDS = {
 		tick: (audio, out, at) => shaped(audio, noise(audio, at, 0.03).connect(new BiquadFilterNode(audio, { type: 'bandpass', frequency: 3400, Q: 1.5 })), out, 0.9, at, 0.03),
@@ -390,15 +629,15 @@
 			gain.gain.setValueAtTime(0, at)
 			noise(audio, start, at - start).connect(band).connect(gain).connect(out)
 		},
-		bell: (audio, out, at) => [1, 2.76, 5.4, 8.93].forEach((partial, index) => {
+		bell: (audio, out, at, note = 78) => [1, 2.76, 5.4, 8.93].forEach((partial, index) => {
 			const body = tone(audio, 'sine', at, 1.8)
-			body.frequency.value = 740 * partial
+			body.frequency.value = 440 * 2 ** ((note - 69) / 12) * partial
 			shaped(audio, body, out, 0.22 / (index + 1), at, 1.7 / (index + 1))
 		}),
 	}
 
-	/** Where the voice is, every 20 ms, from 0 to 1. Opens a little early and closes slowly, as a hand on a fader does. */
-	function presence(buffer) {
+	/** Where the voice is, every 20 ms, from 0 to 1. Opens a little early and closes slowly, as a hand on a fader does. In a loop the end knows what comes next. */
+	function presence(buffer, loops) {
 		const step = RATE / 50
 		const data = buffer.getChannelData(0)
 		const level = Array.from({ length: Math.ceil(data.length / step) }, (_, index) => {
@@ -406,9 +645,12 @@
 			for (let sample = index * step; sample < Math.min(data.length, (index + 1) * step); sample++) sum += data[sample] ** 2
 			return Math.sqrt(sum / step) > 0.012 ? 1 : 0
 		})
-		const early = level.map((_, index) => Math.max(...level.slice(index, index + 7)))
+		const ahead = loops ? [...level, ...level.slice(0, 7)] : level
+		const early = level.map((_, index) => Math.max(...ahead.slice(index, index + 7)))
 		let hand = 0
-		return Float32Array.from(early, (target) => (hand += (target - hand) * (target > hand ? 0.35 : 0.06)))
+		const ride = () => Float32Array.from(early, (target) => (hand += (target - hand) * (target > hand ? 0.35 : 0.06)))
+		if (loops) ride()
+		return ride()
 	}
 
 	/** Rides the fader as a person at the desk does: quiet words up, loud ones down, 7 dB at most, and the noise between them left alone. */
@@ -436,7 +678,10 @@
 		const sources = items.filter(({ element }) => element.matches('audio, canvas[data-clip]') && !element.hasAttribute('muted'))
 		const cues = [...main.querySelectorAll('[data-sound]')]
 		if (!sources.length && !cues.length && !scores.length) return null
-		const desk = new OfflineAudioContext(2, length, RATE)
+		// What still sounds when a loop ends is heard over its beginning.
+		const loops = main.dataset.loop !== undefined
+		const tail = loops ? Math.min(length, 5 * RATE) : 0
+		const desk = new OfflineAudioContext(2, length + tail, RATE)
 		const record = async (src, from, length, speed = 1) => {
 			const bytes = await (await ask(`@sound?${new URLSearchParams({ src, from, speed, seconds: length })}`)).arrayBuffer()
 			return bytes.byteLength > 100 ? desk.decodeAudioData(bytes) : null
@@ -448,10 +693,13 @@
 			const volume = Number(element.dataset.volume ?? 1) * level
 			const [fadeIn, fadeOut] = (element.dataset.fade ?? '.012').split(' ').map(Number)
 			const stops = Math.min(end, at + recordings[index].duration)
-			gain.gain.setValueAtTime(0, at)
-			gain.gain.linearRampToValueAtTime(volume, at + fadeIn)
-			gain.gain.setValueAtTime(volume, Math.max(at + fadeIn, stops - (fadeOut ?? fadeIn)))
-			gain.gain.linearRampToValueAtTime(0, stops)
+			if (loops && !element.dataset.fade && element.dataset.duck !== undefined && at < HAIR && stops > seconds - HAIR) gain.gain.value = volume // a bed as long as the loop does not breathe at the join
+			else {
+				gain.gain.setValueAtTime(0, at)
+				gain.gain.linearRampToValueAtTime(volume, at + fadeIn)
+				gain.gain.setValueAtTime(volume, Math.max(at + fadeIn, stops - (fadeOut ?? fadeIn)))
+				gain.gain.linearRampToValueAtTime(0, stops)
+			}
 			const source = new AudioBufferSourceNode(audio, { buffer: recordings[index] })
 			source.connect(gain).connect(out)
 			source.start(at)
@@ -475,7 +723,7 @@
 		clean.connect(booth.destination)
 		sources.forEach(({ element }, index) => recordings[index] && element.dataset.duck === undefined && lane(booth, index, clean, evened(recordings[index])))
 		const voice = await booth.startRendering()
-		const present = presence(voice)
+		const present = presence(voice, loops)
 
 		const master = new DynamicsCompressorNode(desk, { threshold: -12, ratio: 3, attack: 0.004, release: 0.12 })
 		master.connect(desk.destination)
@@ -495,7 +743,7 @@
 		sources.forEach(({ element }, index) => {
 			if (recordings[index] && element.dataset.duck !== undefined) lane(desk, index, under(element.dataset.duck || 12), 0.55)
 		})
-		for (const { write, duck } of scores) await write(desk, under(duck), { ...SOUNDS, tone, noise, shaped, sample: (src, from, length) => record(src, from, length) })
+		for (const { write, duck } of scores) await write(desk, under(duck), { ...SOUNDS, tone, noise, shaped, pad, sample: (src, from, length) => record(src, from, length) })
 		// The same small room for every effect keeps them in one place.
 		const room = new ConvolverNode(desk, { buffer: (() => {
 			const buffer = desk.createBuffer(2, RATE * 0.45, RATE)
@@ -522,7 +770,15 @@
 			side.connect(room)
 			SOUNDS[name](desk, out, at)
 		}
-		return desk.startRendering()
+		const mixed = await desk.startRendering()
+		if (!loops) return mixed
+		const turn = desk.createBuffer(2, length, RATE)
+		for (const side of [0, 1]) {
+			const [from, to] = [mixed, turn].map((buffer) => buffer.getChannelData(side))
+			to.set(from.subarray(0, length))
+			for (let sample = 0; sample < tail; sample++) to[sample] += from[length + sample]
+		}
+		return turn
 	}
 
 	function wav(buffer) {
@@ -674,18 +930,23 @@
 			canvas.requestPaint()
 		})
 		const bodies = [...main.querySelectorAll('*')].filter((element) => !element.matches('script, style, audio, defs, defs *'))
-		const drawings = [...main.querySelectorAll('canvas:not([data-clip])')]
+		const drawings = [...main.querySelectorAll('canvas:not([data-clip], [data-solid], [data-solid] *)')]
+		const fine = bodies.map((element) => (element.matches('[data-glass]') ? 2 : 1)) // the light on the edge of glass is a hairline, and wide steps leave grooves
 		/** How far anything on screen moves while the shutter is open, in pixels. */
 		const travel = (time) => {
-			const boxes = () => bodies.map((element) => element.style.visibility === 'hidden' ? null : element.getBoundingClientRect())
+			const seen = (element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+			const boxes = () => bodies.map((element) => (seen(element) ? element.getBoundingClientRect() : null))
+			// A flood of color grows inside a box that stands still.
+			const clips = () => bodies.map((element) => (seen(element) ? getComputedStyle(element).clipPath : '').match(/-?[\d.]+(?:px|%)/g))
 			seek(time + open * 0.98)
-			const after = boxes()
+			const [after, cut, later] = [boxes(), clips(), matter?.read(time + open * 0.98)]
 			seek(time)
-			return boxes().reduce((most, box, index) => {
+			const flood = clips().reduce((most, sizes, index) => sizes?.length === cut[index]?.length ? Math.max(most, ...(sizes ?? []).map((size, place) => Math.abs(parseFloat(size) - parseFloat(cut[index][place])) * (size.endsWith('%') ? height / 100 : 1))) : most, 0)
+			return Math.max(flood, matter?.expose(matter.read(time), later) ?? 0, boxes().reduce((most, box, index) => {
 				const then = after[index]
 				if (!box || !then || Math.max(box.right, then.right) < 0 || Math.max(box.bottom, then.bottom) < 0 || Math.min(box.left, then.left) > width || Math.min(box.top, then.top) > height) return most
-				return Math.max(most, Math.abs(box.left - then.left), Math.abs(box.right - then.right), Math.abs(box.top - then.top), Math.abs(box.bottom - then.bottom))
-			}, 0)
+				return Math.max(most, fine[index] * Math.max(Math.abs(box.left - then.left), Math.abs(box.right - then.right), Math.abs(box.top - then.top), Math.abs(box.bottom - then.bottom)))
+			}, 0))
 		}
 
 		/** Exposes one frame. A still page needs one look; a fast one as many as its longest step asks for. */
@@ -694,12 +955,14 @@
 			await Promise.all(clips.map((clip) => clip.ready(frame)))
 			const moved = blurred && open > 0 ? travel(time) : 0
 			const drawn = blurred && open > 0 && drawings.some((element) => element.checkVisibility({ visibilityProperty: true }))
-			const looks = Math.min(48, Math.max(drawn ? 8 : 1, Math.ceil(moved / 3)))
+			const solid = blurred && matter?.read(time).some(Boolean)
+			const looks = Math.min(48, Math.max(drawn ? 8 : solid ? 3 : 1, Math.ceil(moved / 3)))
 			onto(exposed)
 			gl.clearColor(0, 0, 0, 0)
 			gl.clear(gl.COLOR_BUFFER_BIT)
 			for (let index = 0; index < looks; index++) {
 				seek(time + (open * index) / looks)
+				matter?.draw(time + (open * index) / looks, index, looks)
 				await painted()
 				gl.bindTexture(gl.TEXTURE_2D, scene.texture)
 				gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, main)
@@ -801,8 +1064,9 @@
 			if (frame !== shown) {
 				await Promise.all(clips.map((clip) => clip.ready(frame)))
 				seek((shown = frame) / fps)
+				matter?.draw(frame / fps)
 				if (playing) bar.value = frame
-				note.textContent = `${(frame / fps).toFixed(2)} s   space plays, arrows step\n${[...problems].join('\n')}`
+				note.textContent = `${(frame / fps).toFixed(2)} s   space plays, arrows step\n${[...problems, ...doubts.map(([, text]) => text)].join('\n')}`
 			}
 			if (playing && frame >= Math.round(seconds * fps) - 1) stop()
 			requestAnimationFrame(turn)
@@ -825,7 +1089,8 @@
 		main = document.querySelector('main') ?? document.body.appendChild(document.createElement('main'))
 		;[width, height] = (main.dataset.size ?? '1080x1920').split('x').map(Number)
 		fps = Number(main.dataset.fps ?? 30)
-		if (!(width % 4 === 0 && height % 4 === 0)) complain(`data-size: ${width}x${height} must be multiples of 4`)
+		if (!(Number.isFinite(fps) && fps > 0)) throw new Error('data-fps must be a positive frame rate')
+		if (!(width > 0 && height > 0 && width % 4 === 0 && height % 4 === 0)) throw new Error(`data-size: ${width}x${height} must be multiples of 4`)
 		Object.assign(main.style, { width: `${width}px`, height: `${height}px` })
 		for (const video of main.querySelectorAll('video')) {
 			const canvas = document.createElement('canvas')
@@ -839,13 +1104,39 @@
 			if (Number(element.dataset.out ?? 0) > lengths.get(element) + 0.05) complain(`${named(element)}: data-out is past the end, ${lengths.get(element).toFixed(2)} s`)
 		}))
 		split()
+		await guion()
 		plan()
+		letter()
 		await listen()
 		for (const hook of hooks) hook.item = home(hook.element ?? main)
 		await document.fonts.ready
+		// Measure the actual font and line breaks at the delivery size. Preserve readable type or ask for a shorter line.
+		const settled = Object.assign(document.createElement('style'), { textContent: 'main * { animation: none !important }' })
+		document.head.append(settled) // type is fitted, and movements begin, from the page as it stands and not from its entrances
+		for (const box of main.querySelectorAll('[data-fit]')) {
+			let size = Math.floor(parseFloat(getComputedStyle(box).fontSize))
+			let min = Math.ceil(Math.min(width, height) * 0.03)
+			const fits = () => box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight
+			if (fits()) continue
+			while (min < size) {
+				const trial = Math.ceil((min + size) / 2)
+				box.style.fontSize = trial + 'px'
+				if (fits()) min = trial
+				else size = trial - 1
+			}
+			box.style.fontSize = min + 'px'
+			if (!fits()) complain(`${named(box)}: split this line to fit the picture`)
+		}
 		await Promise.all([...document.images].map((image) => image.decode().catch(() => complain(`${named(image)}: the image does not load`))))
-		if (!(seconds > 0)) throw new Error('the film has no length. Give a section data-for, or main data-seconds')
+		if (!(seconds > 0 && Number.isFinite(seconds))) throw new Error('the film has no length. Give a section data-for, or main data-seconds')
 		await develop()
+		const solids = [...main.querySelectorAll('canvas[data-solid]')]
+		if (solids.length) matter = await (await import(new URL('solid.js', here))).build(solids, { complain, named, home })
+		const panes = [...main.querySelectorAll('[data-glass]')]
+		const glass = panes.length && (await import(new URL('glass.js', here))).build(panes, { complain, named })
+		rig() // now that the numbers of solids and glass have a value of their own
+		if (glass) hooks.push({ item: items[0], draw: glass })
+		settled.remove()
 		// The camera takes the page inside a canvas, and an element that moves starts its animations again. They are gathered afterwards.
 		if (asked.has('render')) film = camera()
 		gather()
@@ -860,12 +1151,22 @@
 
 	window.stage = {
 		spring,
-		/** The second of the film at which a named element starts. For use inside stage.on and stage.score. */
+		/** The same spring for scripts: takes progress from 0 to 1 and gives how far it got. */
+		ease,
+		/** The second of the film at which a named element, a beat or one of its words starts. For use inside stage.on and stage.score. */
 		at(id) {
+			if (!items) throw new Error(`stage.at('${id}') is not known until the film is planned. Ask inside stage.on or stage.score, or give the name itself to stage.move`)
+			const { at, why } = anchor(id)
+			if (at !== undefined) return at
 			const element = document.getElementById(id)
-			if (!element) throw new Error(`stage.at: nothing here is called ${id}`)
+			if (!element) throw new Error(`stage.at: ${id.includes('.') ? why : `nothing here is called ${id}`}`)
 			return home(element).at
 		},
+		/** Takes one element through the film: [when, { x, y, scale, rotate, opacity, anything }, seconds, bounce]. Other names become CSS variables. 'fall' as the bounce gathers speed and stops dead. */
+		move(target, stops) {
+			moves.push({ target, stops })
+		},
+		simulate,
 		/** Draws something at every moment. Time counts from the start of the section that holds the script. */
 		on(draw, element = document.currentScript?.parentElement) {
 			hooks.push({ draw, element })
@@ -882,7 +1183,7 @@
 					throw new Error([...problems, error.message].join('. '))
 				})
 				const cuts = [...new Set(items.filter(({ element }) => element.matches(FLOW) && element.dataset.at === undefined).map(({ at }) => at))].sort((one, two) => one - two)
-				return { width, height, fps, seconds, frames: Math.round(seconds * fps), cuts, problems: [...problems] }
+				return { width, height, fps, seconds, frames: Math.round(seconds * fps), cuts, problems: [...problems], doubts }
 			},
 			seek,
 			named,

@@ -17,6 +17,7 @@ test('the same work asked for twice at once is kept once, and a failure leaves n
 	}
 	const [one, two] = await Promise.all([once('work', 'key', fill), once('work', 'key', fill)])
 	assert.equal(one, two)
+	assert.equal(made, 1, "concurrent users must share one cold build")
 	assert.deepEqual(readdirSync(join(cache, 'work')), ['key'])
 	assert.equal(await once('work', 'key', () => assert.fail('it was already made')), one)
 	await assert.rejects(once('work', 'broken', () => Promise.reject(new Error('no'))), /no/)

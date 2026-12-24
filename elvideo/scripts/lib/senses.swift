@@ -86,8 +86,11 @@ func cutout(_ from: String, _ to: String) async throws {
 			}
 		}
 		for _ in 0..<4 { next() }
+		var finished = 0
 		while let missing = try await group.next() {
 			total += missing
+			finished += 1
+			if finished % 30 == 0 { FileHandle.standardError.write(Data("processed \(finished) frames\n".utf8)) }
 			next()
 		}
 		return total

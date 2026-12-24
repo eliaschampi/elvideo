@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<script src="stage.js"></script>
+<style>
+/* A letterpress full stop escapes the baseline. Two inks on warm stock. */
+main { --paper: #fff1cd; --ink: #172994; background: var(--paper); color: var(--ink); font-family: "Helvetica Neue", Arial, sans-serif }
+h1, h2 { position: absolute; left: 78px; width: 912px; font: 900 326px/.86 "Helvetica Neue", Arial, sans-serif; letter-spacing: -.048em }
+h1 { top: 588px }
+em { display: block; margin-left: 24px; font: italic 440px/.78 "Times New Roman", serif; letter-spacing: -.064em }
+#vuelo { color: var(--paper) }
+#vuelo h2 { top: 250px; font-size: 252px; line-height: .9 }
+#vuelo em { margin-left: 0; font-size: 301px }
+#sigue h2 { left: 64px; top: 600px; width: 970px; text-align: center; font: italic 218px/1.1 "Times New Roman", serif; letter-spacing: -.064em }
+#field, #track, #paper, #ruling { position: absolute; inset: 0 }
+#field { background: var(--ink) }
+#paper { background: var(--paper) }
+#track { left: 0; top: 1050px }
+.ball, .shadow { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; border-radius: 50% }
+.ball { background: radial-gradient(ellipse at 28% 19%, #ffb375 0%, #ff7144 14%, #ff421c 36%, #f52b10 57%, #b31111 76%, #59101b 94%); box-shadow: inset -8px -15px 16px #ff6e334d, inset -3px -3px 5px #ffb18b50; overflow: hidden }
+.ball::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 12% 5% at 35% 18%, #fff5dc99, transparent); rotate: -18deg }
+.ball svg { width: 100%; height: 100%; color: #ffecbc; mix-blend-mode: screen }
+.shadow { background: radial-gradient(ellipse, #28103fd1, transparent 69%); mix-blend-mode: multiply }
+</style>
+<main data-size="1080x1920" data-fps="30" data-grain=".048" data-shutter="126">
+<script type="text/guion">
+punto 1.6 | Punto final | typesetter locks the last dot in place
+vuelo 4.4 | ¿Y si rebota? | every impact shortens the next arc
+sigue 2 | Continuará | the dot becomes an ellipsis
+</script>
+<!-- For the optional local foley, uncomment the next line. -->
+<!-- <audio src="punto.wav" data-duck="0"></audio> -->
+<svg id="ruling" width="1080" height="1920" fill="none" stroke="currentColor">
+	<defs>
+		<pattern id="rules" width="1080" height="310" fill="none" stroke="currentColor" patternUnits="userSpaceOnUse">
+			<path d="M0 0H1080M0 255H1080" opacity=".32" stroke-width="2"/>
+			<path d="M0 116H1080" opacity=".22" stroke-width="2" stroke-dasharray="8 9"/>
+			<path d="M45 0v23m-12-11h24M1035 0v23m-12-11h24"/>
+		</pattern>
+	</defs>
+	<rect width="1080" height="1920" fill="url(#rules)"/>
+	<path d="M76 0V1920M1004 0V1920" opacity=".3" stroke-width="2"/>
+</svg>
+<div id="field"></div>
+<div id="paper"></div>
+<svg id="grid" width="1080" height="1920" style="position:absolute;inset:0" opacity=".52"><rect width="1080" height="1920" fill="url(#rules)" stroke="#fff1cd"/></svg>
+<div>
+	<section id="punto"><h1>Punto<em>final</em></h1></section>
+	<section id="vuelo">
+		<h2>¿Y si<em>rebota?</em></h2>
+		<svg id="track" width="1080" height="700" fill="none" stroke="#fff1cd">
+			<path d="M0 396H1080" stroke-width="4"/>
+			<path id="arcs" stroke-width="4" stroke-dasharray="6 11" opacity=".7"/>
+			<path id="trace" stroke="#ff7649" stroke-width="6"/>
+			<ellipse id="impact" cy="396" rx="88" ry="19" stroke-width="4"/>
+			<g id="ticks"></g>
+		</svg>
+	</section>
+	<section id="sigue"><h2>Continuará</h2></section>
+</div>
+<div id="objects"></div>
+<script>
+const $ = id => document.getElementById(id)
+const clamp = x => Math.max(0, Math.min(x, 1))
+const glide = stage.ease(0)
+const contact = [1.6, 2.737, 3.106, 3.369, 3.636, 3.907, 4.135, 4.366, 4.575, 4.8, 5.026]
+const heights = [0, 393, 243, 172, 137, 100, 77, 53, 37, 23]
+const pos = [871, 146, 360, 528, 654, 763, 848, 909, 952, 982, 1004]
+const dots = Array.from({length: 3}, () => {
+	const ball = document.createElement('div'), shadow = document.createElement('div')
+	ball.className = 'ball'
+	shadow.className = 'shadow'
+	ball.innerHTML = '<svg viewBox="0 0 200 200"><g fill="none" stroke="currentColor" stroke-width="6"><ellipse cx="72" cy="100" rx="46" ry="107"/><ellipse cx="81" cy="100" rx="48" ry="107"/></g></svg>'
+	$('objects').append(shadow, ball)
+	return (x, baseline, lift, radius, squash, turn) => {
+		const r = radius / 100
+		shadow.style.transform = `translate(${x + 15}px,${baseline + 2}px) scale(${r * (1.35 + lift / 250)}, ${r * .19})`
+		shadow.style.opacity = .8 / (1 + lift / 46)
+		ball.style.transform = `translate(${x}px,${baseline - radius * squash - lift}px) scale(${r / squash},${r * squash})`
+		ball.firstChild.style.rotate = turn + 'deg'
+	}
+})
+const d = pos.slice(1,-1).map((x,i) => `M${x} 396Q${(x + pos[i+2]) / 2} ${396 - heights[i+1]*2} ${pos[i+2]} 396`).join('')
+$('arcs').setAttribute('d', d)
+$('trace').setAttribute('d', d)
+$('ticks').innerHTML = pos.slice(1).map((x,i) => `<path d="M${x} 396v${38-i*2}" stroke-width="3"/>`).join('')
+stage.move('#vuelo h2', [[0,{ y: -42, rotate: -4 }],['vuelo',{ y: 0, rotate: 0 },.53,.32]])
+stage.move('#sigue h2', [[0,{ x: -142 }],['sigue',{ x: 0 },.55,.22]])
+stage.on(t => {
+	const since = t - stage.at('vuelo')
+	const end = t - stage.at('sigue')
+	$('field').style.clipPath = `circle(${glide((since + .12) / .39)*1740}px at 871px 1080px)`
+	$('paper').style.clipPath = `circle(${glide((end + .13) / .43)*2000}px at 1010px 1410px)`
+	$('ruling').style.transform = `translateY(${-22*glide((t - .14)/.23)}px)`
+	$('grid').style.opacity = .7*glide((end+.1)/.6)
+	let x = pos[0], floor = 1185, rise = 0, r = 88, turn = -20
+	let squeeze = 1 - .17*Math.exp(-15*Math.abs(t-.14)) - .25*clamp((since+.22)/.22)
+	if (since >= 0 && end < 0) {
+		let i = contact.findLastIndex(s => t >= s)
+		const wave = clamp((t-contact[i])/.24)
+		$('impact').setAttribute('cx',pos[i])
+		$('impact').setAttribute('rx',40+wave*130)
+		$('impact').style.opacity = 1-wave
+		const f = clamp((t-contact[i])/((contact[i+1] ?? 6)-contact[i]))
+		x = pos[i] + ((pos[i+1] ?? pos[i])-pos[i])*f
+		floor += 261*(i === 0 ? f : 1)
+		rise = i === 0 ? 4*358*f*(1-f) : 4*(heights[i] ?? 0)*f*(1-f)
+		r = 88-33*(i === 0 ? f : 1)
+		turn = (x - 871)*.95 - 20
+		squeeze = 1 - .28*Math.exp(-32*(t-contact[i])) + .06*Math.sin(f*Math.PI)
+		$('trace').style.clipPath = `inset(0 ${i ? 1080-x : 1080}px 0 0)`
+		if (i === contact.length-1) {
+			const roll = clamp((t-contact[i])/.83)
+			x -= 474*roll*roll
+			turn -= 550*roll*roll
+			r += 60*roll**3
+		}
+	}
+	if (end < 0) {
+		dots[0](x,floor,rise,r,squeeze,turn)
+		dots[1](-300,0,0,50,1,0)
+		dots[2](-300,0,0,50,1,0)
+	} else {
+		dots.forEach((place,i) => {
+			const impact = [.432,.669,.862][i], f = clamp(end/impact)
+			const squash = 1 - .26*Math.exp(-30*Math.abs(end-impact))
+			place(530 + (i-1)*255*glide(f),1446-158*f,4*(318-i*44)*f*(1-f),115-16*f,squash,90*i+320*f)
+		})
+	}
+})
+</script>
+</main>
+</html>
