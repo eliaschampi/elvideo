@@ -4,7 +4,7 @@ description: Make or edit short films, motion graphics, ads, reels and explainer
 allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/takes.mjs *) Bash(node ${CLAUDE_SKILL_DIR}/scripts/look.mjs *)
 license: MIT
 metadata:
-  version: "0.4.0"
+  version: "0.4.1"
   compatibility: "Node 22+, ffmpeg, ffprobe and Chromium 157+. Native transcription, face checks and cutouts use macOS 26+."
 ---
 

@@ -37,7 +37,7 @@ test('the metadata is what each agent expects', () => {
 	assert.ok(field('description').length > 80 && field('description').length <= 1024 && !field('description').includes(': '))
 	const compatibility = head.match(/^  compatibility: "(.+)"$/m)?.[1]
 	assert.ok(compatibility?.length <= 500 && compatibility.includes('Node 22'))
-	assert.match(head, /^  version: "0\.4\.0"$/m)
+	assert.match(head, /^  version: "0\.4\.1"$/m)
 	const openai = read('elvideo/agents/openai.yaml')
 	const [, short] = openai.match(/^ {2}short_description: "(.*)"$/m)
 	assert.ok(short.length >= 25 && short.length <= 64, `${short.length} characters`)
