@@ -54,7 +54,7 @@ Change one with `Matter m = gloss(c); m.rough = .1; m.clear = .5; m.glow = c * .
 | `--wall: .5` `--ground: -.8` | A wall that far behind, or a floor at that height, takes the shadow over your page |
 | `--room: #5fbfc4` `--lens: 30` | The color all around, by default the closest background. Degrees of view: 15 flattens, 60 bulges |
 
-These names are taken, and all of them move with `stage.move`. Turn a thing 20 to 40 degrees so the light slides over it. Break large flat faces with a bevel, a drip, `fbm` in the color or the radius. Ten seconds of film take one to two minutes. `--draft` takes a fifth. Loops and `noise` in `map` cost the most: skip them while a plain box around them is far.
+These names are taken, and all of them move with `stage.move`. Turn a thing 20 to 40 degrees so the light slides over it. If a large face looks dead, give it a bevel, a drip, `fbm` in the color or the radius. Ten seconds of film take one to two minutes. `--draft` takes a fifth. Loops and `noise` in `map` cost the most: skip them while a plain box around them is far.
 
 ## Things that fall, pile up and swing
 

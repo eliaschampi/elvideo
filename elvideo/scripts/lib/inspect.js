@@ -352,10 +352,17 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 	const rows = Math.min(samples.length, Math.floor(8000 / down))
 	const wall = Object.assign(document.createElement('canvas'), { width: across * Math.ceil(samples.length / rows), height: down * rows }).getContext('2d')
 	wall.imageSmoothingQuality = 'high'
+	// Reduced by halves: in one step the browser skips dots, and a small thing that trembles is lost between them.
+	const halves = []
+	for (let half = 2; width / half > across * 2; half *= 2) halves.push(Object.assign(document.createElement('canvas'), { width: Math.round(width / half), height: Math.round(height / half) }).getContext('2d'))
+	const reduced = (picture) => halves.reduce((from, half) => {
+		half.drawImage(from, 0, 0, half.canvas.width, half.canvas.height)
+		return half.canvas
+	}, picture)
 	const place = (index) => [across * Math.floor(index / rows), down * (index % rows), across, down]
 	for (const [index, frame] of samples.entries()) {
 		await progress()
-		wall.drawImage(await studio.still(frame, false), ...place(index))
+		wall.drawImage(reduced(await studio.still(frame, false)), ...place(index))
 	}
 	const glances = new Uint8Array(samples.length * across * down)
 	let colored = 0

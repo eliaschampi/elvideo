@@ -42,12 +42,14 @@ function watch(glances, dots, step, from) {
 	const looks = Array.from({ length: Math.floor(glances.length / dots) }, (_, index) => glances.subarray(index * dots, (index + 1) * dots))
 	const gap = (one, two) => one.reduce((sum, value, index) => sum + Math.abs(value - two[index]), 0) / dots
 	const motion = looks.map((look, index) => (index ? gap(look, looks[index - 1]) : 0))
+	// The eighth dot that changes most: grain moves it by 3 at the most, and a phone that trembles by 5 or more. An average loses the phone.
+	const moves = looks.map((look, index) => index > 0 && look.map((value, dot) => Math.abs(value - looks[index - 1][dot])).sort().at(-8) > 3)
 	const leads = []
 	const mean = looks[0].reduce((sum, value) => sum + value, 0) / dots
 	if (from === 0 && gap(looks[0], new Float32Array(dots).fill(mean)) < 4) leads.push([0, 'the first frame is almost empty, and it is the picture people see before anything moves'])
 	let since = 0
 	for (let index = 1; index <= motion.length; index++) {
-		if (index < motion.length && motion[index] < 0.25) continue
+		if (index < motion.length && !moves[index]) continue
 		if ((index - 1 - since) * step >= 1.5) leads.push([from + since * step, `nothing moves for ${((index - 1 - since) * step).toFixed(1)} s`])
 		since = index
 	}

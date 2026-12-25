@@ -96,6 +96,13 @@ test('grain does not pass for movement', async () => {
 	assert.match(leads.join('\n'), /nothing moves for 2\.\d s/)
 })
 
+test('a small thing that trembles counts as movement, in the scene and in the film', async () => {
+	const quiet = scene('quiet', '<main data-size="1080x1920" data-fps="30" data-seconds="3" data-grain=".06"><style>main{background:#e4572e}b{position:absolute;left:420px;top:900px;width:240px;height:420px;background:#1c1a3a}</style><b id="phone"></b><script>stage.on((t) => { phone.style.translate = `${Math.sin(t * 60) * 7}px 0` })</script></main>')
+	const film = join(folder, 'quiet.mp4')
+	assert.equal((await skill('render.mjs', quiet, film, '--draft')).status, 0)
+	for (const file of [quiet, film]) assert.doesNotMatch((await ask(file, '--no-speech')).leads.join('\n'), /nothing moves/, file)
+})
+
 test('a film and a recording come with a light copy, so nobody opens the whole file', { concurrency: 2 }, async (suite) => {
 	const heavy = await record('heavy.mp4', "testsrc2=s=1080x1920:r=30:d=2,noise=alls=40:allf=t", 'sine=f=330:r=48000:d=2')
 	const make = (name, ...sound) => run(tool('ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', ...sound, '-y', join(folder, name)])

@@ -1,4 +1,4 @@
-# elvideo 0.4.1
+# elvideo 0.4.2
 
 Turn an idea, a script, voice, music or raw footage into an editable short film with Claude Code, Codex, OpenCode or Gemini CLI. The script sets the timing. One HTML page holds the picture and the mix. A local browser renders the page at exact times, then ffmpeg writes the MP4.
 

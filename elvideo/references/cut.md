@@ -53,7 +53,7 @@ main { background: #22302a; color: #f4efe2; font: 800 92px/1.1 "Avenir Next", sa
 ```
 
 - Videos inside one parent follow each other. A picture that covers a cut goes in the main element, muted and anchored: `data-at="#near+.3"`.
-- Cuts inside one take jump. Hide a tight one with a cutaway, or change the size by 8 to 15 % so it looks meant.
+- Cuts inside one take jump. If the jump is not the rhythm you want, cover it with a cutaway or change the size by 8 to 15 %.
 
 ## Shape
 
@@ -72,7 +72,7 @@ main { background: #22302a; color: #f4efe2; font: 800 92px/1.1 "Avenir Next", sa
 - Times come from every voice in the film that is not `muted` or ducked. The language is the one in `<html lang>`. Where nothing transcribes, `data-words="words.json"` on the recording supplies them as `[[start, end, "word"], …]`.
 - Limit a holder with `data-at` and `data-until`, so two of them never share a frame.
 
-**Give the words a place.** A band, a wall, a sign, the ground: somewhere that belongs to the film, away from faces, hands and the parts [apps cover](delivery.md#the-parts-apps-cover). A film must make sense on mute.
+**Give the words a place.** A band, a wall, a sign, the ground: somewhere that belongs to the film, away from faces, hands and the parts [apps cover](delivery.md#the-parts-apps-cover). A phone may play it on mute, so what happens must make sense without sound.
 
 ## Many recordings
 

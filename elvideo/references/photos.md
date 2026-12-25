@@ -1,6 +1,6 @@
 # Photos
 
-When a film sells or proves something, its real photo persuades more than anything drawn. Never generate a thing that exists: people notice. To explain or tell, [draw](explain.md).
+When a film sells or proves something, show its real photo. Never generate a thing that exists: people notice. To explain or tell, [draw](explain.md).
 
 1. **Find.** Supplied files first. Then the brand's own catalog at full size. Then a library whose license covers this film. Keep each original with its address and permission (F9). If nothing shows the thing, ask for a phone photo taken beside a window. HEIC becomes JPEG with `sips -s format jpeg a.heic --out a.jpg`.
 2. **Choose.** Open every photo. Look for one clear light, an angle that shows what the line says and enough pixels for its space. One good photo gives three shots: whole, detail and edge.

@@ -1,6 +1,6 @@
 # Direction
 
-A film is one world where something happens, and everything in it has a job. In a recut, keep approved shots, pacing and identity, and start with the strongest evidence already there.
+In a recut, keep approved shots, pacing and identity, and start with the strongest evidence already there.
 
 ## Find the idea
 
@@ -14,11 +14,11 @@ Offer at most three ideas, one line each: what happens, what changes, what remai
 | An app that splits the bill | Each diner drags their order off the paper. Only the shared dish stays | The total is a weight. Every friend who lifts a corner makes it lighter |
 | Why a wheel rolls | A chalk dot stops against the road and races over the top | Look from the hub. The road runs backward |
 
-"Appears" is a slide. "Falls" is weak. "Falls and bursts" is a film. Recommend the idea a stranger can follow on mute and the material can support. The cards from `start.mjs` only help to tell ideas apart.
+Judge an action by what it changes, not by its force. A glass that shatters is noise if nobody needed it. One that stops at the edge of the table can hold a room. Recommend the idea a stranger can follow on mute and the material can support. The cards from `start.mjs` only help to tell ideas apart.
 
 ## Three stills before any movement
 
-Draw the chosen idea as three finished pictures: opening, turn and payoff. Begin with the payoff, because the others lead to it. Name their beats in the [guion](guion.md). For `stitch` and `end`, run `look.mjs scene.html --at 0,stitch,end`, show the sheet and wait for a yes. A still is cheap to change and a film is not. With nobody to answer, choose, say why and go on.
+Draw the chosen idea as three finished pictures: opening, turn and payoff. Begin with the payoff, because the others lead to it. Name their beats in the [guion](guion.md). For `stitch` and `end`, run `look.mjs scene.html --at 0,stitch,end`, show the sheet and wait for a yes. A still is cheap to change and a film is not. If nobody can answer, choose, say why and go on.
 
 Swap the subject for another. If the stills still work, go back to the detail.
 
@@ -28,11 +28,11 @@ Swap the subject for another. If the stills still work, go back to the detail.
 | --- | --- |
 | A new screen for each line | One world. Each line changes what is already there |
 | Words that fade in at the middle | Words made of its matter, painted on it, pushed by it, behind it |
-| One size and one speed | One thing larger than the frame. A long hold, then a blow of three frames |
+| One size and one speed | Size and speed follow importance: a detail larger than the frame, a long hold, then a blow |
 | Things enter and stay | They arrive, do something, and something else gives way |
 | Color, glow and sound to decorate | Each says something. In a scam, green is the victim, violet the thief, red the danger |
 
-No number of colors, lights or sounds is right. If two do the same job, drop one. If one does none, drop it. A film where nothing has a job ends up near black with one accent, or cream with a red word, like all the others.
+No number of colors, lights or sounds is right. If two do the same job, drop one. If one does none, drop it. A look chosen before the idea is the one everybody has.
 
 ## Stage the change
 
@@ -40,7 +40,7 @@ Keep a short direction note in the scene.
 
 - **First frame.** A visible question, with the tension already in it: a loose stitch, the mistake a tutorial will fix. A quiet opening can make a tiny movement count.
 - **Turn.** The instant the meaning changes, on a word, a gesture, a cut in the music or a gap. Let the eye arrive before the impact. Only what is touched responds. Look at its middle too: a dial that is right at both ends can show two pointers halfway.
-- **Matter and light.** What it is made of, where the light comes from and what it does when something hits it. "Ice cream" guides nobody. "A matte scoop that sweats and drips shiny" does. Flat shapes with no light look like clip art. [Matter](matter.md), [Motion](motion.md)
+- **Matter and light.** What it is made of, where the light comes from and what it does when something hits it. "Ice cream" guides nobody. "A matte scoop that sweats and drips shiny" does. Flat is a matter too: there the outline, the scale and the rhythm do the work of the light. [Matter](matter.md), [Motion](motion.md)
 - **Last frame.** Something a viewer could point to afterward, made of what was already there: the dots of a clock become the star of a tree. A repair leaves a ridge. A demo leaves its result. A joke needs the beat after the reveal, and a price holds until a phone can read it.
 
 ## Cross a cut

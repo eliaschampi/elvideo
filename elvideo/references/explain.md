@@ -2,12 +2,12 @@
 
 For a voice or a text that explains, teaches or tells. The words say it and the picture does it: on each phrase something acts, in a world drawn once.
 
-1. **Kit.** Three to five pieces: a phone, a card, a wave, a figure. Draw each one with its light and keep it to the end, at any size. Once the pieces are known, the eye goes to what changed.
+1. **Kit.** Three to five pieces: a phone, a card, a wave, a figure. Draw them all in one style and keep it to the end, at any size.
 2. **Verbs.** Give each phrase one in the note of the [guion](guion.md): it rings, the charge lands, it is crossed out. A phrase without a verb keeps the last picture.
-3. **Jobs.** A color that means someone means them to the end ([Direction](direction.md#a-film-not-slides)). What matters is the brightest thing in the frame.
-4. **Air.** A gradient behind, a bright edge toward the lamp, shade on the other side, haze or dust between.
+3. **Jobs.** A color that means someone means them to the end ([Direction](direction.md#a-film-not-slides)). What matters has the strongest contrast in the frame, light or dark.
+4. **Depth.** With a lamp: a bright edge toward it, shade on the other side, haze between. Flat: overlap, size and empty space. One way for the whole film.
 5. **Journey.** Put the world in one element larger than the frame and travel it with `stage.move`. Cut when the place changes.
-6. **Captions.** The word being said is bright, the ones before it rest and one keeps a mark. `<audio data-voice src="voice.wav">` makes every beat follow a voice.
+6. **Captions.** The word being said is bright, the ones before it rest and one may keep a mark. `<audio data-voice src="voice.wav">` makes every beat follow a voice.
 
 ## Lines of light
 
@@ -50,7 +50,7 @@ h1 { position: absolute; left: 90px; right: 130px; top: 200px; font: inherit }
 
 ## A drawn place
 
-One lamp lights everything. A person is a bell with a head, known by one thing, here a red hood. It walks, turns or lifts an arm, and a crowd is the same figure in other colors:
+One lamp lights everything. Here a person is a bell with a head, known by one thing, here a red hood. It walks, turns or lifts an arm, and a crowd is the same figure in other colors:
 
 ```html
 <style>

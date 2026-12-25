@@ -20,6 +20,23 @@ On 24 December 2026 four agents made a film from the same open brief, thanking t
 | What made room for it | Lines the review already prints, pointers the start table already gives, and a ban that contradicted the stage's own sounds. The package limit went from 256 to 264 KB with the owner's permission. The other limits stay. |
 | Defects found on the way | Chromium showed only the first of several canvases in separate boxes, so each one now has its own `contain: paint`. A JPEG used as a still clip failed because ffmpeg skipped its only frame. Film grain passed for movement, so the review missed stretches where nothing moves. |
 
+## What changed in 0.4.2
+
+An outside review read the guides without running them. It quoted two lines that judged a film by its force and by its light. Read again from start to end, the guides held more tastes written as rules.
+
+| It said | Now |
+| --- | --- |
+| "Falls and bursts" is a film, "appears" is a slide | An action is judged by what it changes. A quiet one can hold a room. |
+| Flat shapes look like clip art, and explaining needs gradients and haze | Flat is a matter like any other. Depth comes from a lamp or from overlap, size and empty space. |
+| What matters is the brightest thing | It has the strongest contrast, light or dark. |
+| Near black with one accent, or cream with a red word, means that nothing has a job | A look chosen before the idea is the one everybody has. The colors named there can be right. |
+| Hide a jump cut | Cover it only if the jump is not the rhythm you want. |
+| Animate after a yes, with the exception kept in another guide | The entry says it: if nobody can answer, choose. |
+
+The starting cards were all light and volume. Four now lead to flat ink, one line, plain daylight and an empty frame. The review had the same bias. A flat scene with a phone that trembled was told that nothing moved, because the change was averaged over the whole picture and the scene was reduced in one step. It now looks at the eighth dot that changes most. In the scenes and films measured, grain reached 3 and the small movements 5 or more.
+
+Not adopted: scores given without running the skill.
+
 ## Voice, recordings and handoff in 0.3.0
 
 | Source | Decision |

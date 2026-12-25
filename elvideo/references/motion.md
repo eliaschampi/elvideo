@@ -49,7 +49,7 @@ main { background: #1d3f6e }
 - Arrive on a spring and leave with `var(--leave)`. `--glide` stops without passing its mark, `--snap` passes it by 5 % and `--drop` by 16 %. `stage.spring(.4)` makes another one.
 - Try .5 to .8 s for a heavy arrival and .2 to .3 for a small response.
 - The eye follows one thing. A 30 to 70 ms stagger can show which part moved the rest.
-- The camera blurs what moves fast, so never draw blur by hand. `data-shutter="0"` with `steps()` looks like stop motion.
+- The camera blurs what moves fast, so never draw that blur by hand. `data-shutter="0"` with `steps()` looks like stop motion.
 
 ## Words that act
 
@@ -77,7 +77,7 @@ h1 { position: absolute; left: 60px; top: 560px; filter: url(#worn) }
 </main>
 ```
 
-A lower frequency makes larger bites and a higher last number leaves more ink. Whatever stands on something needs a contact shadow.
+A lower frequency bites larger. A higher last number leaves more ink. Under a light, whatever stands on something needs a contact shadow.
 
 ## Depth
 

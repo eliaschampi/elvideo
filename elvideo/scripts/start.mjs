@@ -7,9 +7,9 @@ import { probe, raise, tongue, wordTimes } from './lib/machine.mjs'
 
 // Left alone, every agent walks into the same film. The words of the guion deal each one its own corner. Colors come from their jobs.
 const DECK = [
-	['larger than the frame', 'seen from right above', 'cut in half to show its inside', 'a tiny set with a wall and a floor', 'one camera move, no cuts', 'so close it becomes a landscape', 'the frame itself is the object'],
-	['low sun, long shadow', 'lit from behind until it glows', 'one hard lamp in a dark room', 'light that runs along the edges', 'a light that travels and finds things', 'only the light of a screen'],
-	['thick glass that bends what is behind', 'lines of light', 'glazed and dripping', 'folded paper', 'inflated like a balloon', 'wax that melts', 'stitched cloth', 'chrome', 'clear ice', 'painted wood'],
+	['larger than the frame', 'seen from right above', 'cut in half to show its inside', 'a tiny set with a wall and a floor', 'one camera move, no cuts', 'so close it becomes a landscape', 'the frame itself is the object', 'one small thing in an empty frame'],
+	['low sun, long shadow', 'lit from behind until it glows', 'one hard lamp in a dark room', 'light that runs along the edges', 'a light that travels and finds things', 'only the light of a screen', 'flat daylight, no shadows'],
+	['thick glass that bends what is behind', 'lines of light', 'glazed and dripping', 'folded paper', 'inflated like a balloon', 'wax that melts', 'stitched cloth', 'chrome', 'clear ice', 'painted wood', 'flat ink, three shapes', 'one line that never lifts'],
 	['stop motion, two frames a pose', 'a long hold, then one blow', 'the end first, then how', 'everything falls once and piles up', 'it loops on its last gesture', 'slower and slower until it snaps'],
 	['the object writes the word', 'letters of the same matter', 'letters take the hit', 'the word is a sign in the scene', 'one word larger than the frame', 'no words until the end'],
 ]
@@ -88,7 +88,7 @@ ${tracks.join('\n')}
 </html>
 `
 	writeFileSync(file, scene, { flag: 'wx' })
-	console.log(`${file}\n${size} · ${fps} fps · ${labels.join(' + ') || 'silent'} · gray rehearsal, edit the guion inside it\nIf the brief leaves the look open: ${deal(script).join(' · ')}\nNext: draw three stills (opening, turn, payoff). Show look.mjs ${basename(file)} --at 0,<turn>,<payoff> and animate after a yes`)
+	console.log(`${file}\n${size} · ${fps} fps · ${labels.join(' + ') || 'silent'} · gray rehearsal, edit the guion inside it\nIf the brief leaves the look open: ${deal(script).join(' · ')}\nNext: draw three stills (opening, turn, payoff). Show look.mjs ${basename(file)} --at 0,<turn>,<payoff> and animate after a yes. If nobody can answer, choose`)
 } catch (error) {
 	console.error(`start: ${error.code === 'EEXIST' ? 'scene already exists. Edit it or choose another name' : error.message}`)
 	process.exitCode = 2
