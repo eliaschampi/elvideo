@@ -216,6 +216,7 @@ export async function probe(file) {
 	const turned = picture && Math.abs(picture.side_data_list?.find((data) => data.rotation !== undefined)?.rotation ?? 0) % 180 === 90
 	return {
 		seconds: Number(format.duration) || 0,
+		ours: format.tags?.comment === 'elvideo', // render.mjs signs its films
 		shown: Number(picture?.duration ?? format.duration), // sound can outlast the picture
 		width: (turned ? picture.height : picture?.width) ?? 0,
 		height: (turned ? picture.width : picture?.height) ?? 0,

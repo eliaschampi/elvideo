@@ -87,6 +87,6 @@ test('a mistaken output path cannot destroy the scene itself', async () => {
 	const before = readFileSync(file)
 	const { status, stderr } = await skill('render.mjs', file, file)
 	assert.equal(status, 2, stderr)
-	assert.match(stderr, /scene|source/)
+	assert.match(stderr, /important\.html exists and this version did not make it/)
 	assert.deepEqual(readFileSync(file), before)
 })

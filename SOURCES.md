@@ -26,6 +26,7 @@ On 24 December 2026 four agents made a film from the same open brief, thanking t
 - Shape. An element, a text or an SVG shape that never enters the frame is named. Before, a vertical scene changed to 1920×1080 could lose its subject with no lead. What a canvas paints outside is still not seen.
 - Size. 1080×1350 was recommended by the delivery guide and refused by the stage. The width has to be a multiple of four and the height only even.
 - A film whose sound outlasts its picture by a few hundredths stopped the review. It now looks at the last frame there is.
+- Output. A render replaced any file that had the name of its output. It now signs its films with the comment `elvideo` and replaces only those.
 - Movement. Grain up to .1 is told from movement. At .2 a still film passes as moving.
 - Films without a story have a place in the direction guide: first touch, fullest moment, rest.
 

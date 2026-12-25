@@ -1,8 +1,10 @@
 // What a film must not do to whoever watches it, and what a change of shape leaves behind.
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { probe, run, tool } from '../elvideo/scripts/lib/machine.mjs'
-import { film, patch, record, scene, skill } from './kit.mjs'
+import { film, folder, patch, record, scene, skill } from './kit.mjs'
 
 const leads = async (...args) => {
 	const { status, stdout, stderr } = await skill('look.mjs', ...args, '--no-speech')
@@ -57,4 +59,20 @@ test('a film whose sound outlasts its picture is looked at to the last frame', a
 	await run(tool('ffmpeg'), ['-v', 'error', '-i', silent, '-f', 'lavfi', '-i', 'sine=d=2.4', '-c:v', 'copy', '-c:a', 'aac', '-y', film])
 	await leads(film)
 	await leads(film, '--at', '2.35')
+})
+
+test('a render replaces its own film and nothing else', async () => {
+	const path = scene('mine', '<style>main{background:#1f6b55}</style><main data-size="360x640" data-fps="30" data-seconds=".2"><b>x</b></main>')
+	const made = await film(path)
+	assert.equal(await film(path), made)
+	const wedding = await record('wedding.mp4', 'testsrc2=s=360x640:r=30:d=1')
+	const notes = join(folder, 'notes.txt')
+	writeFileSync(notes, 'mine')
+	for (const target of [wedding, notes, folder, path]) {
+		const before = target === folder || readFileSync(target)
+		const { status, stderr } = await skill('render.mjs', path, target)
+		assert.equal(status, 2, target)
+		assert.match(stderr, /did not make/)
+		if (target !== folder) assert.deepEqual(readFileSync(target), before)
+	}
 })

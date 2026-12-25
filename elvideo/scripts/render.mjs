@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// elvideo render: turns a scene into a film. --draft skips motion blur and halves the size. --play opens it in your browser, with sound, until you stop it.
+// elvideo render: turns a scene into a film. --draft skips motion blur and halves the size. --play opens it in your browser.
 // EL_FFMPEG and EL_BROWSER name tools in unusual places. Exit 0 with a film, 2 without one.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { browser, ffmpeg, onExit, Problem, quit, raise, tool } from './lib/machine.mjs'
+import { browser, ffmpeg, onExit, probe, Problem, quit, raise, tool } from './lib/machine.mjs'
 import { serve, studio } from './lib/studio.mjs'
 
 const LOUDNESS = -14 // LUFS. Phones play it without turning it down.
@@ -14,10 +14,10 @@ const PEAK = 0.79 // -2 dB, so the peaks AAC adds stay under -1 dBTP
 const AAC = ['-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-ar', '48000']
 
 const TAGS = ['-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
-const MIX = ['-f', 'f32le', '-ar', '48000', '-ac', '2', '-i'] // the page hands over plain samples
-const EDGE = 0.001 // Apps repeat a film and compress it again, and a sound cut dead at either end becomes a click.
+const MIX = ['-f', 'f32le', '-ar', '48000', '-ac', '2', '-i'] // plain samples from the page
+const EDGE = 0.001 // Apps repeat and compress a film, and a sound cut dead at either end clicks.
 
-/** The filter that brings this mix to the target without breaking its peaks. */
+/** Brings this mix to the target without breaking its peaks. */
 async function level(sound, seconds) {
 	const { stderr } = await ffmpeg(['-hide_banner', ...MIX, sound, '-af', 'ebur128', '-f', 'null', '-'])
 	const loudness = Number(stderr.match(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:)/)?.[1] ?? -70)
@@ -38,7 +38,6 @@ async function play(scene) {
 
 async function film(scene, target, { draft, from, to }) {
 	const began = performance.now()
-	if (existsSync(target) && existsSync(scene) && realpathSync(target) === realpathSync(scene)) raise('the output would replace the scene. Choose another name')
 	if ((from ?? 0) < 0) raise('--from cannot be negative')
 	const work = mkdtempSync(join(dirname(target), '.elvideo-film-'))
 	const sound = join(work, 'mix')
@@ -75,6 +74,7 @@ async function film(scene, target, { draft, from, to }) {
 		set = await studio(scene, receive)
 		const { width, height, fps, frames, evaluate, notes, recordings } = set
 		if (existsSync(target) && recordings.has(realpathSync(target))) raise(`${target} is a recording of this film. Write to another name`)
+		if (existsSync(target) && !(await probe(target).catch(() => ({}))).ours) raise(`${target} exists and this version did not make it. Write to another name`)
 		if (notes.size) raise(`fix the scene first:\n${[...notes].map((note) => `- ${note}`).join('\n')}`)
 		const doubts = set.doubts ?? []
 		for (const [time, note] of doubts.slice(0, 4)) console.error(`${time.toFixed(2)} s  ${note}`)
@@ -91,7 +91,7 @@ async function film(scene, target, { draft, from, to }) {
 		encoder = spawn(tool('ffmpeg'), [
 			'-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'nv12', '-s', `${width}x${height}`, '-r', String(fps), ...TAGS, '-i', 'pipe:0', ...audio,
 			'-map', '0:v', '-map', '1:a', '-c:v', 'libx264', ...picture, '-pix_fmt', 'yuv420p', '-g', String(fps * 2), ...TAGS,
-			...(mixed.sound ? ['-af', await level(sound, (last - first) / fps)] : []), ...AAC, '-t', String((last - first) / fps), '-movflags', '+faststart', '-y', draftFile,
+			...(mixed.sound ? ['-af', await level(sound, (last - first) / fps)] : []), ...AAC, '-t', String((last - first) / fps), '-movflags', '+faststart', '-metadata', 'comment=elvideo', '-y', draftFile,
 		], { stdio: ['pipe', 'ignore', 'pipe'] })
 		let complaint = ''
 		encoder.stderr.on('data', (chunk) => (complaint += chunk))

@@ -267,7 +267,7 @@ try {
 	await sheet(target, files, { columns, wide, below: close ? '' : strip(drawing, width) })
 	for (const [start, end] of quiet) if (end - start < drawing.seconds) leads.push([start, `silence for ${(end - start).toFixed(1)} s`])
 	leads.sort(([one = -1], [two = -1]) => one - two)
-	// Twelve equal cars give one lead, not twelve.
+	// Equal leads are told once.
 	const told = new Map()
 	for (const [time, text] of leads) told.set(text, { time: told.get(text)?.time ?? time, times: (told.get(text)?.times ?? 0) + 1 })
 	const describe = ([text, { time, times }]) => `- ${time === undefined ? '' : `${time.toFixed(1)} s  `}${text}${times > 1 ? ` (${times} times)` : ''}`

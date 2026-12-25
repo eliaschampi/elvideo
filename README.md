@@ -181,7 +181,7 @@ The installer links this checkout into Claude Code and Codex. Keep the checkout 
 
 Set `EL_BROWSER`, `EL_FFMPEG` or `EL_CACHE` for custom locations. For background work without a browser app in the Mac Dock, unpack a matching [Chrome for Testing headless shell](https://googlechromelabs.github.io/chrome-for-testing/) under `~/Library/Caches/elvideo/`, keeping the `chrome-headless-shell-mac-arm64` or `chrome-headless-shell-mac-x64` folder. The scripts also check PATH for `chrome-headless-shell`. No browser downloads happen on install. Keep the shell updated. Live playback needs a regular browser.
 
-Scenes are executable HTML. Run trusted scenes only. Use a fresh export name. A successful render replaces an existing output of that name. Frames are cached locally with an 8 GB cleanup target and a grace period for current jobs. Speech and analysis caches persist until removed.
+Scenes are executable HTML. Run trusted scenes only. Use a fresh export name. A successful render replaces an earlier film of its own with that name, and refuses any other file. Films from before 0.4.3 carry no mark, so they are refused too. Frames are cached locally with an 8 GB cleanup target and a grace period for current jobs. Speech and analysis caches persist until removed.
 
 ## Verify
 
