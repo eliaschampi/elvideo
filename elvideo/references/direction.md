@@ -1,46 +1,61 @@
 # Direction
 
-Use this for original work. Keep approved shots, pacing and identity. In a recut, start with the strongest piece of evidence already in the material.
+A film is one world where something happens, and everything in it has a job. In a recut, keep approved shots, pacing and identity, and start with the strongest evidence already there.
 
 ## Find the idea
 
-Find one detail another subject could never give you. A tailor has the gap between two chalk marks. A night bus has a row of lit windows moving across dark bedrooms. A voice note has the breath before someone says yes.
+Find one detail another subject could never give you. A tailor has the gap between two chalk marks. A voice note has the breath before someone says yes. Then name what anyone would make, and leave it to them.
 
-If the brief leaves room, imagine two different ways the detail could carry the story. Change what happens or who sees it. A palette swap tests neither.
+Offer at most three ideas, one line each: what happens, what changes, what remains, who would send it to whom. Between two ideas change the action or who sees it. A palette swap is the same idea.
 
-| Given | One route | Another |
+| Given | One idea | Another |
 | --- | --- | --- |
-| A jacket repaired by hand | Follow a single thread across the tear until it draws a street map of the owner's travels | Stay inside the pocket. A line of daylight narrows with every stitch |
-| A receipt and a bill-splitting app | Each diner drags their order off the paper. Only the shared dish stays | Hold on one blurred thermal digit. Focus pulls back as the last share settles the sum |
-| An interview with a long pause | Stay on the hands while the answer forms | Let the question continue over the object the speaker kept. Return on the intake of breath |
-| Why a wheel rolls | Follow a chalk dot that stops against the road and races over the top | Look from the hub. The road moves backward at the rim's speed |
+| A jacket repaired by hand | The thread crosses the tear and draws a map of the owner's travels | Stay inside the pocket. A line of daylight narrows with every stitch |
+| An app that splits the bill | Each diner drags their order off the paper. Only the shared dish stays | The total is a weight. Every friend who lifts a corner makes it lighter |
+| Why a wheel rolls | A chalk dot stops against the road and races over the top | Look from the hub. The road runs backward |
 
-Choose the route a stranger can follow on mute and the material can support. For a difficult choice, compare just the decisive frames. The six suggestions from `start.mjs` are independent prompts. Use only what serves this idea.
+"Appears" is a slide. "Falls" is weak. "Falls and bursts" is a film. Recommend the idea a stranger can follow on mute and the material can support. The cards from `start.mjs` only help to tell ideas apart.
+
+## Three stills before any movement
+
+Draw the chosen idea as three finished pictures: opening, turn and payoff. Begin with the payoff, because the others lead to it. Name their beats in the [guion](guion.md). For `stitch` and `end`, run `look.mjs scene.html --at 0,stitch,end`, show the sheet and wait for a yes. A still is cheap to change and a film is not. With nobody to answer, choose, say why and go on.
+
+Swap the subject for another. If the stills still work, go back to the detail.
+
+## A film, not slides
+
+| Slides | A film |
+| --- | --- |
+| A new screen for each line | One world. Each line changes what is already there |
+| Words that fade in at the middle | Words made of its matter, painted on it, pushed by it, behind it |
+| One size and one speed | One thing larger than the frame. A long hold, then a blow of three frames |
+| Things enter and stay | They arrive, do something, and something else gives way |
+| Color, glow and sound to decorate | Each says something. In a scam, green is the victim, violet the thief, red the danger |
+
+No number of colors, lights or sounds is right. If two do the same job, drop one. If one does none, drop it. A film where nothing has a job ends up near black with one accent, or cream with a red word, like all the others.
 
 ## Stage the change
 
-Keep a short direction note in the scene. Fill in what matters for this brief.
+Keep a short direction note in the scene.
 
-- **Audience and proof.** What could a viewer point to afterward? For a demo, show the actual result of the action. Keep a documentary's evidence intact (F7).
-- **First frame.** Show a visible question. A loose stitch is already under tension. A tutorial can start on the mistake. A quiet opening can make a tiny movement count.
-- **Turn.** Pick the instant the meaning changes. Anchor it to a word, a gesture, a cut in the supplied music or a deliberate gap. Let the eye arrive before impact. Let only the affected parts respond.
-- **Material.** Take lettering, color and light from the place or object. An embossed stamp catches a sliver of light. A thermal receipt loses letters where it creases. [Matter](matter.md) covers light and volume. [Motion](motion.md) covers texture, weight and the camera.
-- **Last frame.** Leave evidence of the change. A repair leaves a ridge. A joke needs the beat after the reveal. Hold a price until it can be read on a phone.
+- **First frame.** A visible question, with the tension already in it: a loose stitch, the mistake a tutorial will fix. A quiet opening can make a tiny movement count.
+- **Turn.** The instant the meaning changes, on a word, a gesture, a cut in the music or a gap. Let the eye arrive before the impact. Only what is touched responds. Look at its middle too: a dial that is right at both ends can show two pointers halfway.
+- **Matter and light.** What it is made of, where the light comes from and what it does when something hits it. "Ice cream" guides nobody. "A matte scoop that sweats and drips shiny" does. Flat shapes with no light look like clip art. [Matter](matter.md), [Motion](motion.md)
+- **Last frame.** Something a viewer could point to afterward, made of what was already there: the dots of a clock become the star of a tree. A repair leaves a ridge. A demo leaves its result. A joke needs the beat after the reveal, and a price holds until a phone can read it.
 
-## Returning to a place
+## Cross a cut
 
-When a story revisits a place, pick what survives the cut and what changes. A cup stays on the same chipped tile. Only on the return does someone fill it. A sound from the next shot can reach us before its source appears. Leave room to hear it.
+- **On the gesture,** inside its fastest movement. The next shot finishes it.
+- **By shape.** What filled the frame becomes a part of the next thing.
+- **Flood.** A color leaves the point of contact and takes the frame.
+- **Through it.** The camera goes into the letter, the bite, the hole.
+- **By ear.** A sound from the next shot arrives before its picture.
+- **Hard,** on the word. Or never: with `data-loop` on `main` the film ends where it began.
 
-For stills, use the first view as the reference for the next. Compare framing, scale, light direction and the shared object side by side. With no image tool, stage the same action using supplied material or draw it locally. If a gesture carries the story, show its contact and consequence. A camera push alone leaves a painted hand frozen.
+Back in a known place, match framing, scale and light, and change one thing: now the cup is full.
 
-## Test the idea cheaply
+## A minute or more
 
-Name the turning beat in the [guion](guion.md). For a beat named `stitch`, run `look.mjs scene.html --at 0,stitch-.1,stitch+.3` and open the sheet. Describe what changed without the narration. Inspect mid-action too. A dial can look right at both ends and show two pointers halfway through. Crop the contact point with `--part` if needed. If the subject can be swapped without changing the action, go back to the detail.
+One question stays open until the last beat. Each part answers a piece of it and opens the next. Something fills up in plain sight: a map, a shelf, a bill. Importance decides how long a part lasts. Equal parts are slides again.
 
-Carry a gesture, silhouette or sound across a cut. For a loop, inspect the last and first frames together. Use `data-loop` on `main` and verify the join in the encoded file. For speech, check whether a cut changed the answer.
-
-## Longer work and series
-
-Keep one question open. Give each section a consequence the next one needs. Return to a familiar view to show progress. Review only the changed range with `--from` and `--to` before the full pass.
-
-For a series, keep the world and vary the question. When changing language, copy the scene, replace the guion, voice, `<html lang>` and lettering on objects. Beat names survive. Rename word anchors to match the new words and recheck the sheet for timing.
+A series keeps the world and changes the question. For another language copy the scene and replace the guion, the voice, `<html lang>` and the lettering on things. Beat names survive. Rename the anchors that name a word.

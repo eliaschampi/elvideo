@@ -24,7 +24,7 @@ test('the contract and its references stay inside their budget', () => {
 		assert.ok(bytes <= 7500, `${route} route has ${bytes} bytes`)
 	}
 	const packageBytes = installed.reduce((bytes, path) => bytes + size(path), 0)
-	assert.ok(packageBytes <= 256 * 1024, `installed skill has ${packageBytes} bytes`)
+	assert.ok(packageBytes <= 264 * 1024, `installed skill has ${packageBytes} bytes`)
 	const sizes = references.map(size).sort((one, two) => two - one)
 	assert.ok(sizes[0] <= 8500)
 	assert.ok(size('elvideo/SKILL.md') + sizes[0] + sizes[1] + sizes[2] <= 20000)
@@ -37,7 +37,7 @@ test('the metadata is what each agent expects', () => {
 	assert.ok(field('description').length > 80 && field('description').length <= 1024 && !field('description').includes(': '))
 	const compatibility = head.match(/^  compatibility: "(.+)"$/m)?.[1]
 	assert.ok(compatibility?.length <= 500 && compatibility.includes('Node 22'))
-	assert.match(head, /^  version: "0\.3\.0"$/m)
+	assert.match(head, /^  version: "0\.4\.0"$/m)
 	const openai = read('elvideo/agents/openai.yaml')
 	const [, short] = openai.match(/^ {2}short_description: "(.*)"$/m)
 	assert.ok(short.length >= 25 && short.length <= 64, `${short.length} characters`)

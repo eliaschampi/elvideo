@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // Make an editable first pass. Preserve the script for the shared guion reader.
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, extname, relative, resolve } from 'node:path'
+import { basename, dirname, extname, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { probe, raise, wordTimes } from './lib/machine.mjs'
+import { probe, raise, tongue, wordTimes } from './lib/machine.mjs'
 
-// Left alone, every agent walks into the same film. The words of the guion choose a different corner for each one.
+// Left alone, every agent walks into the same film. The words of the guion deal each one its own corner. Colors come from their jobs.
 const DECK = [
 	['larger than the frame', 'seen from right above', 'cut in half to show its inside', 'a tiny set with a wall and a floor', 'one camera move, no cuts', 'so close it becomes a landscape', 'the frame itself is the object'],
-	['low sun, long shadow', 'lit from behind until it glows', 'one hard lamp in a dark room', 'window light on something wet', 'flat ink, no light at all', 'a light that travels and finds things'],
-	['glazed and dripping', 'folded paper', 'inflated like a balloon', 'wax that melts', 'stitched cloth', 'clay with fingerprints', 'chrome', 'clear ice', 'painted wood'],
+	['low sun, long shadow', 'lit from behind until it glows', 'one hard lamp in a dark room', 'light that runs along the edges', 'a light that travels and finds things', 'only the light of a screen'],
+	['thick glass that bends what is behind', 'lines of light', 'glazed and dripping', 'folded paper', 'inflated like a balloon', 'wax that melts', 'stitched cloth', 'chrome', 'clear ice', 'painted wood'],
 	['stop motion, two frames a pose', 'a long hold, then one blow', 'the end first, then how', 'everything falls once and piles up', 'it loops on its last gesture', 'slower and slower until it snaps'],
-	['hot pink and bottle green', 'butter yellow and oxblood', 'lilac and tomato', 'lime and aubergine', 'mint and chocolate', 'peach and emerald', 'violet and egg yolk', 'magenta and saffron', 'sky blue and brick', 'cherry and turquoise', 'mustard and lavender'],
 	['the object writes the word', 'letters of the same matter', 'letters take the hit', 'the word is a sign in the scene', 'one word larger than the frame', 'no words until the end'],
 ]
 function deal(text) {
@@ -34,7 +33,7 @@ try {
 	if (!/\.html?$/i.test(file)) raise('give the scene a .html filename')
 	const { voice, music, words, size, fps, language } = values
 	if (words && !voice) raise('--words needs --voice')
-	if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(language)) raise('use a language such as es or en-US')
+	tongue(language)
 	if (!/^\d+x\d+$/.test(size) || !size.split('x').every(n => n >= 128 && n <= 7680 && n % 4 === 0)) raise('use dimensions from 128 to 7680, both multiples of four, e.g. 1080x1920')
 	if (!/^\d+$/.test(fps) || fps < 1 || fps > 120) raise('use 1 to 120 whole frames per second')
 	const path = (name) => {
@@ -65,12 +64,12 @@ try {
 <html lang="${language}">
 <meta charset="utf-8">
 <!-- direction
-Who is watching and what can they see for themselves?
-Which detail belongs only to this subject?
-What is already happening in frame zero?
-Which word, gesture or silence changes the picture?
-Where do the material, light and type come from?
-What trace remains at the end?
+Detail only this subject has:
+What anyone would make, and this is not:
+Opening still, and the question in it:
+Turn still, and the word or gesture that brings it:
+Payoff still, and what remains:
+Each color, light and sound, and its job:
 -->
 <script src="stage.js"></script>
 <style>
@@ -89,7 +88,7 @@ ${tracks.join('\n')}
 </html>
 `
 	writeFileSync(file, scene, { flag: 'wx' })
-	console.log(`${file}\n${size} · ${fps} fps · ${labels.join(' + ') || 'silent'} · gray rehearsal, edit the guion inside it\nIf the brief leaves the look open: ${deal(script).join(' · ')}`)
+	console.log(`${file}\n${size} · ${fps} fps · ${labels.join(' + ') || 'silent'} · gray rehearsal, edit the guion inside it\nIf the brief leaves the look open: ${deal(script).join(' · ')}\nNext: draw three stills (opening, turn, payoff). Show look.mjs ${basename(file)} --at 0,<turn>,<payoff> and animate after a yes`)
 } catch (error) {
 	console.error(`start: ${error.code === 'EEXIST' ? 'scene already exists. Edit it or choose another name' : error.message}`)
 	process.exitCode = 2

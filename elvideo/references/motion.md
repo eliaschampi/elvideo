@@ -24,9 +24,9 @@ Motion is believed when things weigh something. A cause, a blow, an answer:
 
 ```html
 <style>
-main { background: #ff7a1a }
-.box { position: absolute; left: 325px; top: 1090px; width: 430px; height: 300px; background: #ffe14d; transform-origin: 50% 100%; animation: fall .34s cubic-bezier(.5, 0, 1, .6) both, land .4s var(--drop) .34s }
-.table { position: absolute; top: 1390px; width: 100%; height: 90px; background: #5b1a8b }
+main { background: #1d3f6e }
+.box { position: absolute; left: 325px; top: 1090px; width: 430px; height: 300px; background: #efe6d2; transform-origin: 50% 100%; animation: fall .34s cubic-bezier(.5, 0, 1, .6) both, land .4s var(--drop) .34s }
+.table { position: absolute; top: 1390px; width: 100%; height: 90px; background: #0e1f38 }
 @keyframes fall { from { translate: 0 -1500px; rotate: -9deg } }
 @keyframes land { from { scale: 1.1 .78 } }
 </style>
@@ -47,58 +47,37 @@ main { background: #ff7a1a }
 
 - A fall speeds up and stops dead. The answer comes after it: it squashes, the table shakes, the neighbor hops, and any impact sound lands on the same frame.
 - Arrive on a spring and leave with `var(--leave)`. `--glide` stops without passing its mark, `--snap` passes it by 5 % and `--drop` by 16 %. `stage.spring(.4)` makes another one.
-- Try .5 to .8 s for a heavy arrival and .2 to .3 for a small response. Follow recorded gestures at their own speed.
+- Try .5 to .8 s for a heavy arrival and .2 to .3 for a small response.
 - The eye follows one thing. A 30 to 70 ms stagger can show which part moved the rest.
-- Hold the text steady while people read. Allow about .3 s plus a second per 17 letters, then check at phone size.
 - The camera blurs what moves fast, so never draw blur by hand. `data-shutter="0"` with `steps()` looks like stop motion.
 
 ## Words that act
 
-A word can do what it says: *heavy* falls, *late* arrives late, *divorce* is torn in two.
+A word can do what it says: *heavy* falls, *late* arrives late, *divorce* is torn in two. `data-split="chars"` or `"words"` wraps each piece in `.char` or `.word` with its place in `--i`, and the whole has `--count`. `animation: poke .16s var(--snap) calc(var(--i) * .07s) both` sets them off one by one.
 
-```html
-<style>
-main { background: #0b5bd3; color: #ffe83b; font: 400 210px/1 "Marker Felt", "Comic Sans MS", cursive }
-h1 { position: absolute; left: 80px; right: 80px; top: 620px }
-.char { rotate: calc(sin(var(--i) * 2.4) * 11deg); animation: poke .16s var(--snap) calc(var(--i) * .07s) both }
-@keyframes poke { from { opacity: 0; scale: .4 } }
-</style>
-<main data-size="1080x1920" data-fps="30">
-	<section data-for="3"><h1 data-split="chars">a toddler was here</h1></section>
-</main>
-```
-
-`data-split="chars"` or `"words"` wraps each piece in `.char` or `.word` with its place in `--i`; the whole has `--count`. Take the letters from the subject's own signs, labels, receipts, handwriting. A licensed font file sits beside the scene.
+Take the letters from the subject's own signs, labels, receipts or handwriting. A licensed font file sits beside the scene.
 
 ## Materials
 
-For volume, gloss or ice use [Matter](matter.md). Paper, chalk and print are worn. Make the texture once, in code:
+Paper, chalk and print are worn, and one filter does it for letters and lines:
 
 ```html
 <style>
-main { background: #11694c; color: #f3f0e6; font: 700 300px/1 "DIN Condensed", sans-serif }
-h1 { position: absolute; left: 80px; top: 700px; -webkit-mask: var(--worn); mask: var(--worn) }
-.chalk { position: absolute; left: 90px; top: 1040px; width: 600px; fill: none; stroke: #f3f0e6; stroke-width: 12; filter: url(#rough) }
+main { background: #c8452d; color: #f3ead8; font: 900 330px/1 "Avenir Next Condensed", sans-serif }
+h1 { position: absolute; left: 60px; top: 560px; filter: url(#worn) }
 </style>
-<main data-size="1080x1920" data-fps="30" data-grain=".03">
-	<section data-for="2"><h1>STOP</h1><svg class="chalk" viewBox="0 0 600 300"><ellipse cx="300" cy="120" rx="290" ry="100"/></svg></section>
-	<svg width="0" height="0"><filter id="rough"><feTurbulence baseFrequency=".7" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="9"/></filter></svg>
-	<script>
-	const paint = Object.assign(document.createElement('canvas'), { width: 600, height: 600 }), pen = paint.getContext('2d')
-	pen.fillRect(0, 0, 600, 600)
-	pen.globalCompositeOperation = 'destination-out'
-	for (let dot = 0; dot < 5000; dot++) {
-		pen.globalAlpha = .3 + Math.random() * .6
-		pen.beginPath()
-		pen.arc(Math.random() * 600, Math.random() * 600, Math.random() ** 3 * 3.4, 0, 7)
-		pen.fill()
-	}
-	document.documentElement.style.setProperty('--worn', `url(${paint.toDataURL()})`)
-	</script>
+<main data-size="1080x1920" data-fps="30" data-grain=".05">
+	<section data-for="2"><h1>TAKEN</h1></section>
+	<svg width="0" height="0"><filter id="worn">
+		<feTurbulence type="fractalNoise" baseFrequency=".19" numOctaves="3" seed="4" result="grit"/>
+		<feDisplacementMap in="SourceGraphic" scale="10" result="edge"/>
+		<feColorMatrix in="grit" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -8 5.7"/>
+		<feComposite in="edge" operator="in"/>
+	</filter></svg>
 </main>
 ```
 
-A mask crops what leaves the element's box: leave padding for accents and tails. Whatever stands on something needs a contact shadow.
+A lower frequency makes larger bites and a higher last number leaves more ink. Whatever stands on something needs a contact shadow.
 
 ## Depth
 
@@ -112,17 +91,17 @@ The same take twice, with words between them, puts a person in front of the word
 </main>
 ```
 
-The Mac makes the cutout, about .1 s a frame the first time. Check hair and fingers. A video fills its parent: a positioned box makes it a window, and any CSS works on it.
+The Mac makes the cutout, about .1 s a frame the first time. Check hair and fingers. A video fills its parent, so a positioned box makes it a window.
 
 ## The camera
 
 - Put the world in one element and the captions in another. Push, pan and shake the world only.
-- Move toward something, for a reason, and stop there. `data-zoom="1.6"` on a video keeps the pixels needed to come 1.6 times closer.
+- Move toward something, for a reason, and stop there. `data-zoom="1.6"` keeps the pixels a video needs to come 1.6 times closer.
 - A lens is a function over the finished picture:
 
 ```html
 <main data-size="1080x1920" data-fps="30">
-	<section data-for="2" style="background:#ff3d6e;font:900 260px/1 sans-serif;padding:600px 60px;box-sizing:border-box">CRASH</section>
+	<section data-for="2" style="background:#c2973b;font:900 260px/1 sans-serif;padding:600px 60px;box-sizing:border-box">CRASH</section>
 	<script type="x-shader/lens">
 	vec3 lens(vec2 p) { // from 0,0 at the top left to 1,1. Colors are light: twice as bright is twice the number
 		vec2 split = (p - .5) * .03 * smoothstep(.5, .55, t) * (1. - smoothstep(.55, .9, t));
@@ -140,7 +119,7 @@ The Mac makes the cutout, about .1 s a frame the first time. Check hair and fing
 
 The camera does not see your own WebGL canvas. Keep it out of the page and copy it: `stage.on((t) => { renderer.render(scene, camera); view.getContext('2d').drawImage(renderer.domElement, 0, 0) })`, with `view` a plain canvas in the page.
 
-Transitions, timers, animated GIFs and frames from other sites do not work: they run on their own clock. `preserve-3d` children are painted in page order, not by depth.
+Transitions, timers, animated GIFs and frames from other sites run on their own clock and do not work. `preserve-3d` children are painted in page order, not by depth.
 
 ## When it is slow
 

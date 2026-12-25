@@ -1,9 +1,5 @@
 // elvideo stage: the page is the film. Every frame is a function of t, so the same page always gives the same film.
-//
-//   <script src="stage.js"></script>
-//   <main data-size="1080x1920" data-fps="30"> sections, videos and sounds </main>
-//
-// Open it with: node render.mjs scene.html --play. Motion, footage, words and sound are described in references/motion.md.
+// Open it with render.mjs scene.html --play. How to write one: references/motion.md.
 (() => {
 	'use strict'
 
@@ -25,11 +21,13 @@
 	let film, matter
 
 	const complain = (message) => problems.add(message)
+	const make = (tag, values) => Object.assign(document.createElement(tag), values)
 	const named = (element) => {
 		const name = element.tagName.toLowerCase() + (element.id ? `#${element.id}` : element.classList[0] ? `.${element.classList[0]}` : '')
 		const text = (element.dataset.clip ?? element.getAttribute('src') ?? element.textContent).trim().replace(/\s+/g, ' ')
 		return text ? `${name} "${text.length > 30 ? `${text.slice(0, 28)}…` : text}"` : name
 	}
+	const wrong = (element, message) => complain(`${named(element)}: ${message}`)
 	const ask = async (route, body) => {
 		const answer = await fetch(route, body && { method: 'POST', body: body instanceof Uint8Array ? body : JSON.stringify(body) })
 		if (!answer.ok) throw new Error(await answer.text())
@@ -60,20 +58,20 @@
 	}
 
 	// The page's own rules always win over these.
-	const base = document.createElement('style')
-	base.textContent = `@layer stage {
+	const base = make('style', { textContent: `@layer stage {
 		:root { --snap: ${spring(0.3)}; --drop: ${spring(0.5)}; --glide: ${spring(0)}; --leave: cubic-bezier(.6, 0, .9, .3) }
 		html, body { margin: 0 }
 		main { position: relative; overflow: hidden; contain: strict }
 		section, .clip, [data-solid] { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+		main canvas { contain: paint } /* or only the first of several shows */
 		main :is(h1, h2, h3, h4, p) { margin: 0; font: inherit }
 		main, main * { transition: none !important } /* a transition runs on its own clock */
 		main audio, main script, main style, main template { display: none }
 		.word, .char { display: inline-block; white-space: pre }
-	}`
+	}` })
 	document.currentScript.before(base)
 
-	// ---- When everything happens ---------------------------------------------------------------------
+	// ---- When everything happens
 
 	// "cat", "cat+.2", "cat.pushes", "cat.no:2-.1": an element or a beat, one of its words, which one when it repeats, and an offset.
 	const NAME = /^([\w-]+)(?:(?<!-)\.([\p{L}\p{M}\p{N}_]+)(?::(\d+))?)?\s*([+-].*)?$/u
@@ -90,7 +88,7 @@
 	function moment(text, element, owner, cursor) {
 		if (!NAME.test(text.slice(1)) || text[0] !== '#') return (/^[+-]/.test(text) ? cursor : owner.at) + Number(text)
 		const { at, why } = anchor(text.slice(1))
-		if (why) complain(`${named(element)}: ${why}`)
+		if (why) wrong(element, why)
 		return at ?? owner.at
 	}
 
@@ -108,15 +106,15 @@
 			const beat = flows ? beats.get(element.id) : undefined
 			const start = at === undefined ? (beat?.at ?? (flows ? cursor : owner.at)) : moment(at, element, owner, cursor)
 			const stop = until === undefined ? (at === undefined && lasts === undefined && out === undefined ? beat?.end : undefined) : moment(until, element, owner, cursor)
-			if ([start, stop ?? 0, from, speed, lasts ?? 0, out ?? 0].some((value) => Number.isNaN(Number(value)))) complain(`${named(element)}: a time is not a number of seconds`)
+			if ([start, stop ?? 0, from, speed, lasts ?? 0, out ?? 0].some((value) => Number.isNaN(Number(value)))) wrong(element, 'a time is not a number of seconds')
 			const item = { element, owner, at: onFrame(Math.max(owner.at, start)), from: onFrame(Number(from)), speed: Number(speed) }
 			items.push(item)
 			const inside = schedule(element, item)
 			const media = item.speed ? (out ?? lengths.get(element)) : undefined
 			const length = lasts ?? (stop !== undefined ? stop - item.at : media !== undefined ? (media - from) / speed : inside > item.at ? inside - item.at : undefined)
 			if (length !== undefined) item.end = onFrame(item.at + Number(length))
-			else if (flows) complain(`${named(element)}: say how long it lasts with data-for`)
-			if (item.end <= item.at) complain(`${named(element)}: it ends before it starts`)
+			else if (flows) wrong(element, 'say how long it lasts with data-for')
+			if (item.end <= item.at) wrong(element, 'it ends before it starts')
 			if (flows) cursor = item.end ?? cursor
 			if (duck === undefined) latest = Math.max(latest, item.end ?? 0)
 		}
@@ -141,7 +139,7 @@
 	}
 	const home = (element) => items.find((item) => item.element === element.closest(`main, ${TIMED}`)) ?? items[0]
 
-	// ---- Words ---------------------------------------------------------------------------------------
+	// ---- Words
 
 	const plain = (word) => word.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '')
 	const digits = (word) => /^\p{N}+$/u.test(word)
@@ -157,7 +155,7 @@
 		return row[two.length] / Math.max(one.length, two.length, 1)
 	}
 
-	/** Gives every written word the time at which it was spoken, and which heard word gave it. The text is the author's; only the clock comes from the recording. */
+	/** Gives every written word the time at which it was spoken, and which heard word gave it. The text stays the author's. */
 	function align(written, heard) {
 		const script = written.map(plain)
 		const audio = heard.map(({ text }) => plain(text))
@@ -216,7 +214,7 @@
 		return heard.sort((one, two) => one.at - two.at)
 	}
 
-	const span = (name, text) => Object.assign(document.createElement('span'), { className: name, textContent: text })
+	const span = (name, text) => make('span', { className: name, textContent: text })
 	/** Puts one timed span per word into an element. Times count from the start of the item that holds it. *Stars* mark the word that matters. */
 	function speak(element, words, times, origin) {
 		element.replaceChildren(...words.flatMap((word, index) => {
@@ -267,7 +265,7 @@
 		plan()
 	}
 
-	// ---- The guion -----------------------------------------------------------------------------------
+	// ---- The guion
 
 	/** Without a voice, words come at the pace of a calm reader and the line then rests. */
 	function pace(list) {
@@ -333,8 +331,7 @@
 		if (template) {
 			for (const { id } of list) {
 				if (document.getElementById(id)) continue
-				const section = document.createElement('section')
-				section.id = id
+				const section = make('section', { id })
 				if (template.dataset.each === 'rehearsal') section.dataset.rehearsal = ''
 				section.append(template.content.cloneNode(true))
 				template.before(section)
@@ -346,7 +343,7 @@
 		const { at = 0, in: from = 0, out = lengths.get(voice), speed = 1 } = voice.dataset
 		const source = { element: voice, at: Number(at), from: Number(from), speed: Number(speed) }
 		source.end = source.at + (out - source.from) / source.speed
-		if (!(source.end > source.at)) return complain(`${named(voice)}: the voice of the guion needs its times in seconds`), pace(list)
+		if (!(source.end > source.at)) return wrong(voice, 'the voice of the guion needs its times in seconds'), pace(list)
 		const heard = await heardWords([source])
 		if (heard.length && list.some(({ words }) => words.length)) return follow(list, heard, source.end)
 		complain('guion: nobody speaks in the voice')
@@ -359,7 +356,7 @@
 			let around = holder
 			while (around && !beats.has(around.id)) around = around.parentElement
 			const beat = beats.get(holder.dataset.line || around?.id)
-			if (!beat) complain(`${named(holder)}: data-line finds no beat${holder.dataset.line ? ` called ${holder.dataset.line}` : ' around it'}`)
+			if (!beat) wrong(holder, `data-line finds no beat${holder.dataset.line ? ` called ${holder.dataset.line}` : ' around it'}`)
 			else speak(holder, beat.words.map(({ text }) => text), beat.words.map((word) => [word.at, word.end]), home(holder).at)
 		}
 		const undrawn = [...main.querySelectorAll('[data-rehearsal]')]
@@ -409,7 +406,7 @@
 				if (why) complain(`stage.move: ${why}`)
 				return { at: at ?? 0, values, lasts, curve: typeof bounce === 'function' ? bounce : bounce === 'fall' ? (share) => share * share : ease(bounce) }
 			}).sort((one, two) => one.at - two.at)
-			// Resolve interruptions once. Seeking backwards or forward then samples just one segment per property.
+			// Interruptions are resolved once, so seeking samples one segment per property.
 			const tracks = new Map()
 			const sample = (track, time) => {
 				const segment = track.findLast(({ at }) => at <= time)
@@ -464,7 +461,7 @@
 		}
 	}
 
-	// ---- Footage -------------------------------------------------------------------------------------
+	// ---- Footage
 
 	/** Every video becomes a canvas that shows exactly the frame of its time, cut out from its background when asked. */
 	async function develop() {
@@ -487,7 +484,7 @@
 			}
 			const place = (frame) => Math.min(skip + frame - first, count - 1)
 			return {
-				/** Waits for the picture of this frame. Who walks through the film, by one frame or by five, finds the next ones on their way. */
+				/** Waits for the picture of this frame, with the next ones already on their way. */
 				async ready(frame) {
 					if (frame < first - 8 || frame > last) return
 					const step = frame - before
@@ -510,7 +507,7 @@
 		})
 	}
 
-	// ---- One moment ----------------------------------------------------------------------------------
+	// ---- One moment
 
 	function gather() {
 		motions = document.getAnimations().filter(({ effect }) => main.contains(effect.target)).map((animation) => {
@@ -529,7 +526,7 @@
 		for (const { draw, item } of hooks) if (item.on) draw(time - item.at, item.end - item.at)
 	}
 
-	// ---- Sound ---------------------------------------------------------------------------------------
+	// ---- Sound
 
 	const decay = (parameter, from, to, start, length) => {
 		parameter.setValueAtTime(from, start)
@@ -553,6 +550,7 @@
 		source.stop(start + length + 0.05)
 		return source
 	}
+	const filter = (audio, type, frequency, Q = 1) => new BiquadFilterNode(audio, { type, frequency, Q })
 	const shaped = (audio, source, out, level, start, length) => {
 		const gain = new GainNode(audio, { gain: 0 })
 		gain.gain.setValueAtTime(0, start)
@@ -560,13 +558,13 @@
 		gain.gain.exponentialRampToValueAtTime(1e-4, start + length)
 		source.connect(gain).connect(out)
 	}
-	/** A held chord for a bed. It comes in over a quarter of its length and leaves over the first quarter of the next one. Notes are semitones, 60 is the middle C. */
+	/** A held chord that crosses into the next one over a quarter of its length. Notes are semitones, 60 is middle C. */
 	function pad(audio, out, at, length, notes, level = 0.2) {
 		const edge = Float32Array.from({ length: 33 }, (_, index) => (level / notes.length) * Math.sin((Math.PI * index) / 64))
 		const hand = new GainNode(audio, { gain: 0 })
 		hand.gain.setValueCurveAtTime(edge, at, length / 4)
 		hand.gain.setValueCurveAtTime(edge.toReversed(), at + length, length / 4)
-		hand.connect(new BiquadFilterNode(audio, { type: 'lowpass', frequency: 1100, Q: 0.4 })).connect(out)
+		hand.connect(filter(audio, 'lowpass', 1100, 0.4)).connect(out)
 		for (const note of notes) for (const side of [-1, 1]) {
 			const voice = tone(audio, 'triangle', at, length * 1.25)
 			voice.frequency.value = 440 * 2 ** ((note - 69) / 12)
@@ -574,9 +572,9 @@
 			voice.connect(new StereoPannerNode(audio, { pan: side * 0.5 })).connect(hand)
 		}
 	}
-	/** Sounds made from physics instead of files: nothing to license, and each one lands on its own frame. */
+	/** Sounds made from physics instead of files, each one on its own frame. */
 	const SOUNDS = {
-		tick: (audio, out, at) => shaped(audio, noise(audio, at, 0.03).connect(new BiquadFilterNode(audio, { type: 'bandpass', frequency: 3400, Q: 1.5 })), out, 0.9, at, 0.03),
+		tick: (audio, out, at) => shaped(audio, noise(audio, at, 0.03).connect(filter(audio, 'bandpass', 3400, 1.5)), out, 0.9, at, 0.03),
 		pop(audio, out, at) {
 			const body = tone(audio, 'sine', at, 0.12)
 			decay(body.frequency, 620, 170, at, 0.07)
@@ -586,18 +584,18 @@
 			const body = tone(audio, 'sine', at, 0.4)
 			decay(body.frequency, 150, 44, at, 0.13)
 			shaped(audio, body, out, 0.95, at, 0.38)
-			shaped(audio, noise(audio, at, 0.06).connect(new BiquadFilterNode(audio, { type: 'lowpass', frequency: 700 })), out, 0.5, at, 0.06)
+			shaped(audio, noise(audio, at, 0.06).connect(filter(audio, 'lowpass', 700)), out, 0.5, at, 0.06)
 		},
 		snap(audio, out, at) {
 			const body = tone(audio, 'triangle', at, 0.06)
 			decay(body.frequency, 1500, 320, at, 0.04)
 			shaped(audio, body, out, 0.35, at, 0.06)
-			shaped(audio, noise(audio, at, 0.04).connect(new BiquadFilterNode(audio, { type: 'highpass', frequency: 2400 })), out, 0.45, at, 0.035)
+			shaped(audio, noise(audio, at, 0.04).connect(filter(audio, 'highpass', 2400)), out, 0.45, at, 0.035)
 		},
 		/** Loudest in the middle, so it belongs to the fastest frame of the movement. */
 		whoosh(audio, out, at) {
 			const start = Math.max(0, at - 0.22)
-			const band = new BiquadFilterNode(audio, { type: 'bandpass', Q: 0.9, frequency: 260 })
+			const band = filter(audio, 'bandpass', 260, 0.9)
 			decay(band.frequency, 260, 2300, start, 0.24)
 			band.frequency.exponentialRampToValueAtTime(420, start + 0.55)
 			const gain = new GainNode(audio, { gain: 0 })
@@ -607,7 +605,7 @@
 		/** Grows for a second and stops dead on its mark. */
 		rise(audio, out, at) {
 			const start = Math.max(0, at - 1.2)
-			const band = new BiquadFilterNode(audio, { type: 'bandpass', Q: 2.2, frequency: 300 })
+			const band = filter(audio, 'bandpass', 300, 2.2)
 			decay(band.frequency, 300, 5200, start, at - start || 0.01)
 			const gain = new GainNode(audio, { gain: 0 })
 			decay(gain.gain, 0.004, 0.55, start, at - start || 0.01)
@@ -621,15 +619,15 @@
 		}),
 	}
 
-	/** Where the voice is, every 20 ms, from 0 to 1. Opens a little early and closes slowly, as a hand on a fader does. In a loop the end knows what comes next. */
-	function presence(buffer, loops) {
-		const step = RATE / 50
+	/** The power of a recording in each stretch of so many samples. */
+	const power = (buffer, step) => {
 		const data = buffer.getChannelData(0)
-		const level = Array.from({ length: Math.ceil(data.length / step) }, (_, index) => {
-			let sum = 0
-			for (let sample = index * step; sample < Math.min(data.length, (index + 1) * step); sample++) sum += data[sample] ** 2
-			return Math.sqrt(sum / step) > 0.012 ? 1 : 0
-		})
+		return Float32Array.from({ length: Math.ceil(data.length / step) }, (_, index) => data.subarray(index * step, (index + 1) * step).reduce((sum, value) => sum + value ** 2, 0) / step)
+	}
+
+	/** Where the voice is, every 20 ms, from 0 to 1. Opens a little early and closes slowly. In a loop the end knows what comes next. */
+	function presence(buffer, loops) {
+		const level = Array.from(power(buffer, RATE / 50), (value) => (value > 1.44e-4 ? 1 : 0))
 		const ahead = loops ? [...level, ...level.slice(0, 7)] : level
 		const early = level.map((_, index) => Math.max(...ahead.slice(index, index + 7)))
 		let hand = 0
@@ -638,18 +636,11 @@
 		return ride()
 	}
 
-	/** Rides the fader as a person at the desk does: quiet words up, loud ones down, 7 dB at most, and the noise between them left alone. */
+	/** Rides the fader: quiet words up, loud ones down, 7 dB at most, and the noise between them left alone. */
 	function ridden(buffer) {
-		const step = RATE / 50
-		const data = buffer.getChannelData(0)
-		const power = Float32Array.from({ length: Math.ceil(data.length / step) }, (_, index) => {
-			let sum = 0
-			for (let sample = index * step; sample < Math.min(data.length, (index + 1) * step); sample++) sum += data[sample] ** 2
-			return sum / step
-		})
 		let hand = 1
-		const forward = power.map((_, index) => {
-			const near = [...power.subarray(Math.max(0, index - 20), index + 21)].filter((value) => value > 1.4e-4)
+		const forward = power(buffer, RATE / 50).map((_, index, all) => {
+			const near = [...all.subarray(Math.max(0, index - 20), index + 21)].filter((value) => value > 1.4e-4)
 			if (near.length > 4) hand += (Math.min(2.2, Math.max(0.45, (0.11 / Math.sqrt(near.reduce((sum, value) => sum + value, 0) / near.length)) ** 0.8)) - hand) * 0.12
 			return hand
 		})
@@ -667,11 +658,11 @@
 		const loops = main.dataset.loop !== undefined
 		const tail = loops ? Math.min(length, 5 * RATE) : 0
 		const desk = new OfflineAudioContext(2, length + tail, RATE)
-		const record = async (src, from, length, speed = 1) => {
-			const bytes = await (await ask(`@sound?${new URLSearchParams({ src, from, speed, seconds: length })}`)).arrayBuffer()
+		const record = async (src, from, length, speed = 1, tune = 0) => {
+			const bytes = await (await ask(`@sound?${new URLSearchParams({ src, from, speed, tune, seconds: length })}`)).arrayBuffer()
 			return bytes.byteLength > 100 ? desk.decodeAudioData(bytes) : null
 		}
-		const recordings = await Promise.all(sources.map(({ element, at, end, from, speed }) => record(element.dataset.clip ?? element.getAttribute('src'), from, end - at, speed)))
+		const recordings = await Promise.all(sources.map(({ element, at, end, from, speed }) => record(element.dataset.clip ?? element.getAttribute('src'), from, end - at, speed, element.dataset.tune)))
 		const lane = (audio, index, out, level) => {
 			const { element, at, end } = sources[index]
 			const gain = new GainNode(audio, { gain: 0 })
@@ -686,25 +677,19 @@
 				gain.gain.linearRampToValueAtTime(0, stops)
 			}
 			const source = new AudioBufferSourceNode(audio, { buffer: recordings[index] })
-			source.connect(gain).connect(out)
+			source.connect(gain).connect(new StereoPannerNode(audio, { pan: Number(element.dataset.pan ?? 0) })).connect(out)
 			source.start(at)
 			source.stop(stops)
 		}
-		/** People stand at different distances from the microphone. Brings each recording to the same strength. */
+		/** Brings each recording to the same strength, however far the microphone was. */
 		const evened = (buffer) => {
-			const data = buffer.getChannelData(0)
-			const parts = []
-			for (let start = 0; start + 4800 <= data.length; start += 4800) {
-				let sum = 0
-				for (let sample = start; sample < start + 4800; sample++) sum += data[sample] ** 2
-				if (sum / 4800 > 3e-5) parts.push(sum / 4800)
-			}
+			const parts = power(buffer, 4800).subarray(0, Math.floor(buffer.length / 4800)).filter((value) => value > 3e-5)
 			const strength = Math.sqrt(parts.reduce((sum, part) => sum + part, 0) / (parts.length || 1))
 			return strength ? Math.min(6, Math.max(0.2, 0.1 / strength)) : 1
 		}
 
 		const booth = new OfflineAudioContext(2, length, RATE)
-		const clean = new BiquadFilterNode(booth, { type: 'highpass', frequency: 80 })
+		const clean = filter(booth, 'highpass', 80)
 		clean.connect(booth.destination)
 		sources.forEach(({ element }, index) => recordings[index] && element.dataset.duck === undefined && lane(booth, index, clean, evened(recordings[index])))
 		const voice = await booth.startRendering()
@@ -738,7 +723,7 @@
 		for (const element of cues) {
 			const [name, late = 0, level = 1] = element.dataset.sound.trim().split(/\s+/)
 			if (!SOUNDS[name]) {
-				complain(`${named(element)}: no sound called ${name}. There are ${Object.keys(SOUNDS).join(', ')}`)
+				wrong(element, `no sound called ${name}. There are ${Object.keys(SOUNDS).join(', ')}`)
 				continue
 			}
 			const item = home(element)
@@ -763,7 +748,7 @@
 		return pressed(whole)
 	}
 
-	/** Holds the loud moments. Chrome's compressor starts closed and hands everything over 6 ms late, so it hears half a second of silence first, and what it adds is cut off. */
+	/** Holds the loud moments. Chrome's compressor starts closed and answers 6 ms late: it hears half a second of silence first, and what it adds is cut off. */
 	async function pressed(whole) {
 		const lead = RATE / 2
 		const late = 0.006 * RATE
@@ -776,34 +761,15 @@
 		return whole
 	}
 
-	function wav(buffer) {
-		const [left, right] = [buffer.getChannelData(0), buffer.getChannelData(1)]
-		const view = new DataView(new ArrayBuffer(44 + left.length * 8))
-		const text = (place, letters) => [...letters].forEach((letter, index) => view.setUint8(place + index, letter.charCodeAt()))
-		text(0, 'RIFF')
-		view.setUint32(4, 36 + left.length * 8, true)
-		text(8, 'WAVEfmt ')
-		view.setUint32(16, 16, true)
-		view.setUint16(20, 3, true)
-		view.setUint16(22, 2, true)
-		view.setUint32(24, RATE, true)
-		view.setUint32(28, RATE * 8, true)
-		view.setUint16(32, 8, true)
-		view.setUint16(34, 32, true)
-		text(36, 'data')
-		view.setUint32(40, left.length * 8, true)
-		left.forEach((value, index) => {
-			view.setFloat32(44 + index * 8, value, true)
-			view.setFloat32(48 + index * 8, right[index], true)
-		})
-		return new Uint8Array(view.buffer)
+	/** Left and right by turns, as plain numbers. */
+	function woven(buffer) {
+		const both = new Float32Array(buffer.length * 2)
+		for (const side of [0, 1]) buffer.getChannelData(side).forEach((value, index) => (both[index * 2 + side] = value))
+		return new Uint8Array(both.buffer)
 	}
 
-	// ---- The camera ----------------------------------------------------------------------------------
+	// ---- The camera
 
-	const VERTEX = `#version 300 es
-	out vec2 uv;
-	void main() { vec2 p = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2.; uv = p; gl_Position = vec4(p * 2. - 1., 0, 1); }`
 	const COMMON = `#version 300 es
 	precision highp float;
 	uniform sampler2D frame;
@@ -858,10 +824,10 @@
 		color = (value + dots - .5) / 255.;
 	}`
 
-	/** Photographs the page: opens the shutter, lets it move, closes it, develops the picture and hands it over. */
-	function camera() {
+	/** Photographs the page: opens the shutter, lets it move, closes it and develops the picture. */
+	function camera(compile) {
 		if (!('drawElementImage' in CanvasRenderingContext2D.prototype)) throw new Error('this browser cannot draw HTML into a canvas. Use Chromium 157 or later')
-		const canvas = Object.assign(document.createElement('canvas'), { width, height })
+		const canvas = make('canvas', { width, height })
 		canvas.setAttribute('content', 'drawable')
 		canvas.style.cssText = `display: block; width: ${width}px; height: ${height}px`
 		main.setAttribute('drawable', '')
@@ -871,23 +837,11 @@
 		if (!gl?.getExtension('EXT_color_buffer_float')) throw new Error('this browser has no WebGL 2 with float buffers')
 		gl.getExtension('EXT_float_blend')
 
-		const program = (source) => {
-			const linked = gl.createProgram()
-			for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, source]]) {
-				const shader = gl.createShader(kind)
-				gl.shaderSource(shader, text)
-				gl.compileShader(shader)
-				if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`lens: ${gl.getShaderInfoLog(shader).trim()}`)
-				gl.attachShader(linked, shader)
-			}
-			gl.linkProgram(linked)
-			const places = new Map()
+		const lay = (source) => {
+			const { program, set } = compile(gl, source, 'lens: ')
 			return (values) => {
-				gl.useProgram(linked)
-				for (const [name, value] of Object.entries({ size: [width, height], ...values })) {
-					if (!places.has(name)) places.set(name, gl.getUniformLocation(linked, name))
-					Array.isArray(value) ? gl.uniform2f(places.get(name), ...value) : gl.uniform1f(places.get(name), value)
-				}
+				gl.useProgram(program)
+				for (const [name, value] of Object.entries({ size: [width, height], ...values })) set(name, value)
 				gl.drawArrays(gl.TRIANGLES, 0, 3)
 			}
 		}
@@ -908,7 +862,7 @@
 			gl.viewport(0, 0, page?.wide ?? width, page?.high ?? height)
 		}
 		const lens = main.querySelector('script[type="x-shader/lens"]')?.textContent ?? 'vec3 lens(vec2 p) { return at(p); }'
-		const [expose, finish, pack] = [EXPOSE, DEVELOP(lens), PACK].map(program)
+		const [expose, finish, pack] = [EXPOSE, DEVELOP(lens), PACK].map(lay)
 		const scene = sheet(width, height, gl.RGBA8)
 		const exposed = sheet(width, height, gl.RGBA16F, 0, 8)
 		const print = sheet(width, height, gl.RGBA16F)
@@ -972,13 +926,13 @@
 			return { ...look, t: time, count: frame }
 		}
 
-		const shelves = [0, 1, 2].map(() => {
-			const buffer = gl.createBuffer()
-			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
-			gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 1.5, gl.STREAM_READ)
+		const using = (shelf, work) => {
+			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, shelf)
+			work()
 			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
-			return buffer
-		})
+		}
+		const shelves = [0, 1, 2].map(() => gl.createBuffer())
+		for (const shelf of shelves) using(shelf, () => gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 1.5, gl.STREAM_READ))
 		const breath = () => new Promise((done) => {
 			const { port1, port2 } = new MessageChannel()
 			port1.onmessage = done
@@ -996,40 +950,35 @@
 				pack(values)
 				if (travelling.length === 2) await travelling.shift()
 				const shelf = shelves[frame % 3]
-				gl.bindBuffer(gl.PIXEL_PACK_BUFFER, shelf)
-				gl.readPixels(0, 0, width / 4, height * 1.5, gl.RGBA, gl.UNSIGNED_BYTE, 0)
-				gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+				using(shelf, () => gl.readPixels(0, 0, width / 4, height * 1.5, gl.RGBA, gl.UNSIGNED_BYTE, 0))
 				const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
 				gl.flush()
 				travelling.push((async () => {
 					while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await breath()
 					gl.deleteSync(fence)
 					const bytes = new Uint8Array(width * height * 1.5)
-					gl.bindBuffer(gl.PIXEL_PACK_BUFFER, shelf)
-					gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes)
-					gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+					using(shelf, () => gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes))
 					await ask(`@film/${frame - first}`, bytes)
 				})())
 			}
 			await Promise.all(travelling)
 		}
-		/** One finished frame as a canvas that can be drawn elsewhere, before the next await. */
+		/** One finished frame as a canvas that can be drawn elsewhere, before the next await. Measures go without grain, which looks like movement. */
 		async function still(frame, blurred) {
 			const values = await shoot(frame, blurred)
 			onto(null)
-			finish({ ...values, flip: 1 })
+			finish({ ...values, grain: blurred && values.grain, flip: 1 })
 			return canvas
 		}
 		return { roll, still }
 	}
 
-	// ---- The rehearsal: the same page, live ----------------------------------------------------------
+	// ---- The rehearsal: the same page, live
 
 	async function rehearse() {
-		const screen = document.createElement('style')
-		screen.textContent = 'body { background: #181818; height: 100vh; overflow: hidden } main { margin: 0 auto } #el-bar { position: fixed; inset: auto 0 0; width: 100%; margin: 0; z-index: 9 } #el-note { position: fixed; left: 8px; bottom: 26px; font: 13px ui-monospace, monospace; color: #ddd; z-index: 9; white-space: pre }'
-		const bar = Object.assign(document.createElement('input'), { id: 'el-bar', type: 'range', min: 0, max: Math.round(seconds * fps) - 1, value: 0 })
-		const note = Object.assign(document.createElement('div'), { id: 'el-note' })
+		const screen = make('style', { textContent: 'body { background: #181818; height: 100vh; overflow: hidden } main { margin: 0 auto } #el-bar { position: fixed; inset: auto 0 0; width: 100%; margin: 0; z-index: 9 } #el-note { position: fixed; left: 8px; bottom: 26px; font: 13px ui-monospace, monospace; color: #ddd; z-index: 9; white-space: pre }' })
+		const bar = make('input', { id: 'el-bar', type: 'range', min: 0, max: Math.round(seconds * fps) - 1, value: 0 })
+		const note = make('div', { id: 'el-note' })
 		document.head.append(screen)
 		document.body.append(bar, note)
 		const fit = () => (main.style.zoom = Math.min(innerWidth / width, (innerHeight - 24) / height))
@@ -1078,17 +1027,17 @@
 		turn()
 	}
 
-	// ---- Opening -------------------------------------------------------------------------------------
+	// ---- Opening
 
 	async function open() {
-		main = document.querySelector('main') ?? document.body.appendChild(document.createElement('main'))
+		main = document.querySelector('main') ?? document.body.appendChild(make('main'))
 		;[width, height] = (main.dataset.size ?? '1080x1920').split('x').map(Number)
 		fps = Number(main.dataset.fps ?? 30)
 		if (!(Number.isFinite(fps) && fps > 0)) throw new Error('data-fps must be a positive frame rate')
 		if (!(width > 0 && height > 0 && width % 4 === 0 && height % 4 === 0)) throw new Error(`data-size: ${width}x${height} must be multiples of 4`)
 		Object.assign(main.style, { width: `${width}px`, height: `${height}px` })
 		for (const video of main.querySelectorAll('video')) {
-			const canvas = document.createElement('canvas')
+			const canvas = make('canvas')
 			for (const { name, value } of video.attributes) canvas.setAttribute(name === 'src' ? 'data-clip' : name, value)
 			canvas.classList.add('clip')
 			video.replaceWith(canvas)
@@ -1096,7 +1045,7 @@
 		await Promise.all([...main.querySelectorAll('canvas[data-clip], audio')].map(async (element) => {
 			const source = element.dataset.clip ?? element.getAttribute('src')
 			lengths.set(element, await (await ask(`@length?${new URLSearchParams({ src: source })}`)).json())
-			if (Number(element.dataset.out ?? 0) > lengths.get(element) + 0.05) complain(`${named(element)}: data-out is past the end, ${lengths.get(element).toFixed(2)} s`)
+			if (Number(element.dataset.out ?? 0) > lengths.get(element) + 0.05) wrong(element, `data-out is past the end, ${lengths.get(element).toFixed(2)} s`)
 		}))
 		split()
 		await guion()
@@ -1105,8 +1054,8 @@
 		await listen()
 		for (const hook of hooks) hook.item = home(hook.element ?? main)
 		await document.fonts.ready
-		// Measure the actual font and line breaks at the delivery size. Preserve readable type or ask for a shorter line.
-		const settled = Object.assign(document.createElement('style'), { textContent: 'main * { animation: none !important }' })
+		// Measured at the delivery size, with the real font and its line breaks.
+		const settled = make('style', { textContent: 'main * { animation: none !important }' })
 		document.head.append(settled) // type is fitted, and movements begin, from the page as it stands and not from its entrances
 		for (const box of main.querySelectorAll('[data-fit]')) {
 			let size = Math.floor(parseFloat(getComputedStyle(box).fontSize))
@@ -1120,20 +1069,21 @@
 				else size = trial - 1
 			}
 			box.style.fontSize = min + 'px'
-			if (!fits()) complain(`${named(box)}: split this line to fit the picture`)
+			if (!fits()) wrong(box, 'split this line to fit the picture')
 		}
-		await Promise.all([...document.images].map((image) => image.decode().catch(() => complain(`${named(image)}: the image does not load`))))
+		await Promise.all([...document.images].map((image) => image.decode().catch(() => wrong(image, 'the image does not load'))))
 		if (!(seconds > 0 && Number.isFinite(seconds))) throw new Error('the film has no length. Give a section data-for, or main data-seconds')
 		await develop()
 		const solids = [...main.querySelectorAll('canvas[data-solid]')]
-		if (solids.length) matter = await (await import(new URL('solid.js', here))).build(solids, { complain, named, home })
+		const light = (solids.length || asked.has('render')) && (await import(new URL('solid.js', here)))
+		if (solids.length) matter = await light.build(solids, { complain, named, home })
 		const panes = [...main.querySelectorAll('[data-glass]')]
 		const glass = panes.length && (await import(new URL('glass.js', here))).build(panes, { complain, named })
 		rig() // now that the numbers of solids and glass have a value of their own
 		if (glass) hooks.push({ item: items[0], draw: glass })
 		settled.remove()
-		// The camera takes the page inside a canvas, and an element that moves starts its animations again. They are gathered afterwards.
-		if (asked.has('render')) film = camera()
+		// Inside the camera's canvas every element starts its animations again, so they are gathered afterwards.
+		if (asked.has('render')) film = camera(light.compile)
 		gather()
 		seek(0)
 		if (!film) return rehearse()
@@ -1142,13 +1092,13 @@
 	const loaded = new Promise((done) => (document.readyState === 'complete' ? done() : addEventListener('load', done)))
 	const ready = loaded.then(open)
 	// Whoever opened the page reports the failure; a person looking at it reads it on the page.
-	ready.catch((error) => !asked.has('render') && document.body.prepend(Object.assign(document.createElement('pre'), { textContent: error.message })))
+	ready.catch((error) => !asked.has('render') && document.body.prepend(make('pre', { textContent: error.message })))
 
 	window.stage = {
 		spring,
 		/** The same spring for scripts: takes progress from 0 to 1 and gives how far it got. */
 		ease,
-		/** The second of the film at which a named element, a beat or one of its words starts. For use inside stage.on and stage.score. */
+		/** The second at which a named element, a beat or one of its words starts, for stage.on and stage.score. */
 		at(id) {
 			if (!items) throw new Error(`stage.at('${id}') is not known until the film is planned. Ask inside stage.on or stage.score, or give the name itself to stage.move`)
 			const { at, why } = anchor(id)
@@ -1166,7 +1116,7 @@
 		on(draw, element = document.currentScript?.parentElement) {
 			hooks.push({ draw, element })
 		},
-		/** Music written in code, from 0 to the end of the film. It goes down by so many decibels while somebody speaks. */
+		/** Music written in code, lowered by so many decibels while somebody speaks. */
 		score(write, duck = 0) {
 			scores.push({ write, duck })
 		},
@@ -1187,7 +1137,7 @@
 			still: (frame, blurred) => film.still(frame, blurred),
 			async sound() {
 				const buffer = await mix()
-				if (buffer) await ask('@mix', wav(buffer))
+				if (buffer) await ask('@mix', woven(buffer))
 				return { sound: Boolean(buffer), problems: [...problems] }
 			},
 		},

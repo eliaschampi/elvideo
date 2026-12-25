@@ -1,22 +1,20 @@
 // Turns timed words into phrases an editor can cut by.
 
-/** The stretches of at least .1 s where nobody speaks, as [from, to]. Breath counts as a pause. Takes one channel, -1 to 1. */
+/** The power of a recording in each stretch of so many samples. Takes one channel, -1 to 1. */
+export const power = (samples, size) => Float32Array.from({ length: Math.floor(samples.length / size) }, (_, index) => samples.subarray(index * size, (index + 1) * size).reduce((sum, value) => sum + value ** 2, 0) / size)
+
+/** The stretches of at least .1 s where nobody speaks, as [from, to]. Breath counts as a pause. */
 export function pauses(samples, rate) {
-	const size = Math.round(rate / 100)
-	const power = Float32Array.from({ length: Math.floor(samples.length / size) }, (_, index) => {
-		let sum = 0
-		for (let place = index * size; place < (index + 1) * size; place++) sum += samples[place] ** 2
-		return 10 * Math.log10(sum / size + 1e-9)
-	})
-	const sorted = [...power].sort((one, two) => one - two)
+	const loud = power(samples, Math.round(rate / 100)).map((value) => 10 * Math.log10(value + 1e-9))
+	const sorted = loud.toSorted()
 	const [room, voice] = [sorted[Math.floor(sorted.length * 0.05)], sorted[Math.floor(sorted.length * 0.9)]]
 	// In a noisy room the noise sets the bar; in a quiet one, breath does, some 30 dB under the voice.
 	const bar = Math.max(room + (voice - room) * 0.35, voice - 30)
 	const found = []
 	let since = 0
-	for (let index = 0; index <= power.length; index++) {
+	for (let index = 0; index <= loud.length; index++) {
 		// One loud hundredth inside a pause is a click of the tongue, not a word.
-		if (index < power.length && (power[index] < bar || (power[index - 1] < bar && power[index + 1] < bar))) continue
+		if (index < loud.length && (loud[index] < bar || (loud[index - 1] < bar && loud[index + 1] < bar))) continue
 		if (index - since >= 10) found.push([since / 100, index / 100])
 		since = index + 1
 	}

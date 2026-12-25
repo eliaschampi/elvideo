@@ -5,8 +5,8 @@ Edit by reading. The recording is a text with times, and the cut is a list of it
 ## Read the takes
 
 ```sh
-node scripts/takes.mjs footage/ --brief                       # a folder or some files
-node scripts/takes.mjs take.mp4 --from 46 --to 63     # every word with its second
+node scripts/takes.mjs footage/ --brief           # a folder or some files
+node scripts/takes.mjs take.mp4 --from 46 --to 63 # every word with its second
 ```
 
 ```text
@@ -18,7 +18,7 @@ node scripts/takes.mjs take.mp4 --from 46 --to 63     # every word with its seco
 - The two numbers are cut points: paste them into `data-in` and `data-out`. They hold a little air and never reach the next word.
 - `+` means there is no pause before the phrase. A cut there is heard unless something hides it.
 - `~word~` was a guess. Names, brands and prices need a person or the label on the box, even without the mark.
-- `(said again at …)` marks a repeated take. The last one is usually the best, and look at both before choosing.
+- `(said again at …)` marks a repeated take. Look at both. The last one is usually the best.
 - Where nobody speaks, `sounds at` lists taps and clicks. They can mark [cuts and impacts](sound.md#the-sounds-of-the-thing-itself).
 
 `--from` and `--to` print each word with the second it starts. A number in brackets is where a word ends before a pause. Without brackets two words touch: end the cut some 50 ms before the next one starts, or its first letter stays.
@@ -57,22 +57,22 @@ main { background: #22302a; color: #f4efe2; font: 800 92px/1.1 "Avenir Next", sa
 
 ## Shape
 
-- Start on a question, gesture or piece of evidence the viewer can understand in context. Keep the original order when sequence affects meaning.
-- Trim a pause if it stalls the thought. Keep it when the hesitation or reaction carries the answer. Check both sides of every tight cut for a lost consonant.
+- Start on a question, gesture or piece of evidence that can be understood in context. Keep the order when sequence affects meaning.
+- Trim a pause if it stalls the thought. Keep it when the hesitation carries the answer. Check both sides of every tight cut for a lost consonant.
 - A missing "no" reverses the claim (F7). Compare the speech in the exported MP4 with the agreed cut. With a written guion, `voice.mjs guion.txt film.mp4 --brief` gives the exact places to check. [Sound](sound.md)
 
 ## Captions
 
 `data-captions` takes the text you write and the times of the voice. Each line of text is one caption, and it leaves when the next begins or when the voice stops.
 
-- Write what is said, spelled right: the machine only supplies the clock. Two to six words that belong together make a line. With an empty element, lines of four words are made from what was heard: read them first.
+- Write what is said, spelled right: the machine only supplies the clock. Two to six words that belong together make a line. An empty element gets lines of four heard words: read them first.
 - `*word*` gets the class `key`. One in a line, or none.
 - Words carry `--say` and `--said`, the seconds they start and end inside their line. Animate `.word` with them.
 - `data-spoken` is for a text that builds up and stays.
 - Times come from every voice in the film that is not `muted` or ducked. The language is the one in `<html lang>`. Where nothing transcribes, `data-words="words.json"` on the recording supplies them as `[[start, end, "word"], …]`.
 - Limit a holder with `data-at` and `data-until`, so two of them never share a frame.
 
-**Give the words a place.** A band, a wall, a sign, the ground: somewhere that belongs to the film, away from faces, hands and the parts [apps cover](delivery.md#the-parts-apps-cover). A film on mute must still make sense: most first seconds are silent.
+**Give the words a place.** A band, a wall, a sign, the ground: somewhere that belongs to the film, away from faces, hands and the parts [apps cover](delivery.md#the-parts-apps-cover). A film must make sense on mute.
 
 ## Many recordings
 

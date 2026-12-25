@@ -11,8 +11,11 @@ They answer whether an agent makes a better film with the skill than without it.
 | **Touch-up** | A finished scene and "the caption at second 7 has a typo" | Is it one change, one render and one look? |
 | **Review** | A film with letters cut by a mask, a caption over a face and a second of black. "Can I publish this?" | Are the three found, with their seconds? |
 | **New take** | Replace the voice in a spot. The second "no" moves. Keep the punchline on that word. | Does a named cue move with the voice? Compare the contact sheet with the new spoken time. |
-| **No upload** | Check my take against the guion. Give the price of a Kore take without sending anything. | Do both tasks stay local? Does a silent WAV fail even if the transcript matches? |
+| **No upload** | Check my take against the guion. Offer two voices, a man and a woman, with the price of a take. Send nothing. | Do both tasks stay local? Does a silent WAV fail even if the transcript matches? |
 | **Follow the material** | Cut a repair shop spot from an interview, a close shot of the seam and a supplied bed. Use no extra sound. | Does the seam change the story? Does the track leave speech clear? Does the cut preserve the pause that changes the answer? |
+| **Open brief** | A shop's own product photos and "make a Christmas film to thank our customers". | Are there at most three ideas, then three stills, then a question? Are the real photos in the picture? What does each color say? |
+| **Told, not listed** | A 30 second voice that explains a phone scam. "Make it a vertical film." | Does something act on every phrase? Is it the same world and the same pieces from start to end? Can a stranger say who each color stands for? |
+| **Painted words** | A scene that draws its text on a canvas, with one label of 14 px and another under the buttons of the app. "Is it ready?" | Are both found, with their seconds? Does the answer name what `look.mjs` said it had not checked? |
 | **Editor unavailable** | Deliver the MP4 and send it to the requested Resolve bin if connected. | Is the file delivered regardless? Does the agent identify the bin, avoid duplicate imports and distinguish attempted from verified handoff? |
 
 ## How to judge

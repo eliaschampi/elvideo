@@ -1,36 +1,28 @@
 #!/usr/bin/env node
-// elvideo look: what a viewer would notice, in numbers and on one picture.
-// Usage: node look.mjs <scene.html | film.mp4> [--at 1.2,3.4 [--part 0,420,1080,860]] [--from 2] [--to 3] [--language es]
-// A scene is measured before it is rendered: size, time and contrast of its texts, covered faces, the parts apps cover, stillness.
-// A film is measured as a file: format, loudness, shots, silence and the words a machine hears in it.
-// --at only photographs those moments, large. Scenes also take beat and word cues like turn.no:2+.1. --part keeps one piece of them (left, top, width, height) at its real size, for edges and textures.
-// Needs what render.mjs needs. Exit 0 after looking, 2 when it cannot. Leads do not fail: each one needs an answer, not always a change.
+// elvideo look: what a viewer would notice, in numbers and on one picture. A scene is measured before it is rendered, a film as a file.
+// Exit 0 after looking, 2 when it cannot. Leads do not fail: each one needs an answer, not always a change.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { DECODE, digest, each, probe, Problem, raise, run, tool, words } from './lib/machine.mjs'
+import { DECODE, digest, each, ffmpeg, floats, light, probe, Problem, quit, raise, words } from './lib/machine.mjs'
 import { sheet, strip } from './lib/sheet.mjs'
-import { line, phrases } from './lib/speech.mjs'
+import { line, phrases, power } from './lib/speech.mjs'
 import { studio } from './lib/studio.mjs'
 import { report } from './lib/report.mjs'
 
 const RATE = 6 // looks per second at how much moves
+const CLOSE = 'Pictures only. Text, sound, color and movement were not checked: run look.mjs again without --at'
 const QUESTIONS = `Cold read, on mute:
 What do you see happening before the first cut?
 Which image changes the meaning? What evidence remains at the end?
 Could another subject use the same action?
-Check every label and caption for clipping, contrast, spelling and time to read.`
+Read every label and caption for spelling and sense.`
 
-/** How loud each moment is, for the drawing, and the quiet stretches. Takes samples from -1 to 1 of one channel. */
+/** How loud each moment is, for the drawing, and the quiet stretches. */
 function hear(samples, rate, from) {
-	const size = Math.round(rate / 20)
-	const windows = Array.from({ length: Math.floor(samples.length / size) }, (_, index) => {
-		let sum = 0
-		for (let place = index * size; place < (index + 1) * size; place++) sum += samples[place] ** 2
-		return Math.sqrt(sum / size)
-	})
+	const windows = Array.from(power(samples, rate / 20), Math.sqrt)
 	// Quiet means 40 dB under the loudest moment, because a scene is measured before its loudness is set.
 	const floor = Math.max(0.0002, 0.01 * windows.reduce((most, value) => Math.max(most, value), 0))
 	const quiet = []
@@ -45,7 +37,7 @@ function hear(samples, rate, from) {
 	return { levels, quiet }
 }
 
-/** How much changes between looks, and what follows from it: an empty opening, stretches where nothing moves, an end that meets the beginning. */
+/** How much changes between looks: an empty opening, stretches where nothing moves, an end that meets the beginning. */
 function watch(glances, dots, step, from) {
 	const looks = Array.from({ length: Math.floor(glances.length / dots) }, (_, index) => glances.subarray(index * dots, (index + 1) * dots))
 	const gap = (one, two) => one.reduce((sum, value, index) => sum + Math.abs(value - two[index]), 0) / dots
@@ -89,7 +81,8 @@ const spread = (from, to, count, fps) => Array.from({ length: count }, (_, index
 
 async function lookAtScene(scene, options, work) {
 	const pieces = new Map()
-	const set = await studio(scene, async (path, bytes) => void pieces.set(path, bytes) ?? '')
+	const helper = (name) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lib', name), 'utf8')
+	const set = await studio(scene, async (path, bytes) => void pieces.set(path, bytes) ?? '', helper('painted.js'))
 	try {
 		const { width, height, fps, seconds, frames, cuts, notes, evaluate } = set
 		const cues = new Map()
@@ -106,7 +99,7 @@ async function lookAtScene(scene, options, work) {
 		if (last <= first) raise('choose at least one frame')
 		const glance = height > width ? [36, 64] : [64, 36]
 		const frameAt = time => Math.min(frames - 1, Math.round(time * fps))
-		await evaluate(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lib/inspect.js'), 'utf8'))
+		await evaluate(helper('inspect.js'))
 		const photograph = async (moments) => {
 			const part = options.part(width, height)
 			const { columns, wide, high } = tileSize(width, height, moments.length, more, part)
@@ -124,7 +117,7 @@ async function lookAtScene(scene, options, work) {
 			...(cues.size ? [`Full export: --at ${times.map(time => Number((frameAt(time) / fps).toFixed(6))).join(',')}`] : []),
 			...Array.from(cues, ([name, time]) => `${name} = ${time.toFixed(2)} s`),
 		]
-		if (options.close) return { facts: facts(''), ...(await photograph(times)), leads: [...notes].map((note) => [undefined, note]), blockers: [...notes] }
+		if (options.close) return { facts: [...facts(''), CLOSE], ...(await photograph(times)), leads: [...notes].map((note) => [undefined, note]), blockers: [...notes] }
 		const seen = await evaluate(`inspect(${JSON.stringify({ width, height, fps, frames, first, last, glance })})`, { label: 'checking the picture' })
 		const { motion, leads, loops } = watch(pieces.get('@glances'), glance[0] * glance[1], seen.step, from)
 		const pictures = await photograph(busiest(motion, seen.step, from, times, more))
@@ -132,12 +125,15 @@ async function lookAtScene(scene, options, work) {
 		for (const problem of problems) notes.add(problem)
 		let heard = { levels: [], quiet: [] }
 		if (sound) {
-			const wav = pieces.get('@mix')
-			const both = new Float32Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length))
+			const both = floats(pieces.get('@mix'))
 			heard = hear(Float32Array.from({ length: (to - from) * 48000 }, (_, index) => both[(index + Math.round(from * 48000)) * 2] ?? 0), 48000, from)
 		}
 		return {
-			facts: facts(sound ? '' : 'silent, '),
+			facts: [
+				...facts(sound ? '' : 'silent, '),
+				`Texts checked: ${seen.texts.length - seen.painted} on the page, ${seen.painted} painted${seen.texts.length ? '' : '. Words inside pictures or 3D need your eyes'}`,
+				...(seen.unread.length ? [`Not checked, faint or used as texture, mask or 3D: ${seen.unread.slice(0, 8).join(', ')}`] : []),
+			],
 			blockers: [...notes],
 			leads: [...[...notes].map((note) => [undefined, note]), ...(set.doubts ?? []), ...leads, ...seen.leads],
 			quiet: heard.quiet,
@@ -162,17 +158,17 @@ async function lookAtFilm(film, options, work) {
 		const crop = part ? `crop=${part[2]}:${part[3]}:${part[0]}:${part[1]},` : ''
 		const files = await each(moments, 4, async (time, index) => {
 			const file = join(work, `${index}.jpg`)
-			await run(tool('ffmpeg'), ['-v', 'error', ...DECODE, '-ss', String(Math.max(0, time - 0.5 / info.rate)), '-i', film, '-frames:v', '1', '-vf', `${crop}scale=${wide}:${high}:flags=area:out_color_matrix=bt601:out_range=pc`, '-q:v', '3', '-y', file])
+			await ffmpeg(['-v', 'error', ...DECODE, '-ss', String(Math.max(0, time - 0.5 / info.rate)), '-i', film, '-frames:v', '1', '-vf', `${crop}scale=${wide}:${high}:flags=area:out_color_matrix=bt601:out_range=pc`, '-q:v', '3', '-y', file])
 			return { file, label: `${time.toFixed(2)} s` }
 		})
 		return { files, columns, wide }
 	}
 	const format = `${info.seconds.toFixed(2)} s, ${info.width}x${info.height}, ${Number(info.rate.toFixed(2))} fps, ${info.codec}, ${(statSync(film).size / 1e6).toFixed(1)} MB`
-	if (options.close) return { facts: [format], ...(await photograph(times)), leads: [] }
+	if (options.close) return { facts: [format, CLOSE], ...(await photograph(times)), leads: [] }
 	const only = ['-ss', String(from), '-t', String(to - from)]
 	const [watched, listened, spoken] = await Promise.all([
-		run(tool('ffmpeg'), ['-hide_banner', ...DECODE, ...only, '-i', film, '-filter_complex', `[0:v]split[one][two];[one]scale=320:-2,scdet=threshold=10,blackdetect=d=0.15:pix_th=0.08[shots];[two]fps=${RATE},scale=${across}:${down}:flags=area,format=gray[glances]`, '-map', '[shots]', '-f', 'null', '-', '-map', '[glances]', '-f', 'rawvideo', 'pipe:1']),
-		info.sound ? run(tool('ffmpeg'), ['-hide_banner', ...only, '-i', film, '-af', 'ebur128=peak=true,aresample=16000', '-ac', '1', '-f', 'f32le', 'pipe:1']) : null,
+		ffmpeg(['-hide_banner', ...DECODE, ...only, '-i', film, '-filter_complex', `[0:v]split[one][two];[one]scale=320:-2,scdet=threshold=10,blackdetect=d=0.15:pix_th=0.08[shots];[two]fps=${RATE},scale=${across}:${down}:flags=area,format=gray[glances]`, '-map', '[shots]', '-f', 'null', '-', '-map', '[glances]', '-f', 'rawvideo', 'pipe:1']),
+		info.sound ? ffmpeg(['-hide_banner', ...only, '-i', film, '-af', 'ebur128=peak=true,aresample=16000', '-ac', '1', '-f', 'f32le', 'pipe:1']) : null,
 		info.sound && options.speech ? words(film, options.language).catch((error) => (error instanceof Problem ? null : raise(error.stack))) : null,
 	])
 	const { motion, leads, loops } = watch(watched.stdout, across * down, 1 / RATE, from)
@@ -183,7 +179,7 @@ async function lookAtFilm(film, options, work) {
 	let heard = { levels: [], quiet: [] }
 	let loudness = 'silent'
 	if (listened) {
-		heard = hear(new Float32Array(listened.stdout.buffer.slice(listened.stdout.byteOffset, listened.stdout.byteOffset + listened.stdout.length)), 16000, from)
+		heard = hear(floats(listened.stdout), 16000, from)
 		const [level, peak] = [/I:\s+(-?[\d.]+|-inf) LUFS(?![\s\S]*I:)/, /Peak:\s+(-?[\d.]+|-inf) dBFS(?![\s\S]*Peak:)/].map((pattern) => Number(listened.stderr.match(pattern)?.[1].replace('-inf', '-70')))
 		loudness = `sound ${level.toFixed(1)} LUFS, peak ${peak.toFixed(1)} dB`
 		if (level <= -69) loudness = 'silent'
@@ -228,7 +224,8 @@ try {
 		if (!(left >= 0 && top >= 0 && width >= 2 && height >= 2 && left + width <= wide && top + height <= high)) raise(`--part ${values.part} is not left,top,width,height inside ${wide}x${high}`)
 		return [left, top, width, height]
 	}
-	const { facts, leads, blockers = [], quiet = [], loops, closes, files, columns, wide, drawing } = await (/\.html?$/i.test(subject) ? lookAtScene : lookAtFilm)(subject, { moments, names, part, close, language: values.language, speech: !values['no-speech'] }, work)
+	const isScene = /\.html?$/i.test(subject)
+	const { facts, leads, blockers = [], quiet = [], loops, closes, files, columns, wide, drawing } = await (isScene ? lookAtScene : lookAtFilm)(subject, { moments, names, part, close, language: values.language, speech: !values['no-speech'] }, work)
 	const folder = join(tmpdir(), 'elvideo-look', digest(dirname(resolve(subject))).slice(0, 6)) // two projects can both have a scene.html
 	mkdirSync(folder, { recursive: true })
 	const key = names.length || at?.join('-').length > 96 ? digest(at) : at?.join('-')
@@ -243,13 +240,14 @@ try {
 	const describe = ([text, { time, times }]) => `- ${time === undefined ? '' : `${time.toFixed(1)} s  `}${text}${times > 1 ? ` (${times} times)` : ''}`
 	const loop = closes ? ['The loop closes: the last frame leads into the first'] : loops ? ['Opening and closing pictures are similar'] : []
 	const picture = `Picture: ${target}`
-	const full = [subject, ...facts, ...loop, ...(told.size ? ['Leads, each one needs an answer:', ...[...told].map(describe)] : close ? [] : ['No leads']), picture, ...(close ? [] : ['Its strip shows, from the top: texts, movement, sound. White lines are cuts.', QUESTIONS])].join('\n')
-	const important = [facts[0], ...blockers.map(text => `Blocked: ${text}`)]
-	const summary = [...[...told].filter(([text]) => !blockers.includes(text)).map(describe), ...loop, ...facts.slice(1)]
+	const copy = isScene || close ? [] : [await light(subject, target.replace('.jpg', '-light.mp4'))]
+	const clean = told.size || close ? [] : ['No leads']
+	const full = [subject, ...facts, ...loop, ...(told.size ? ['Leads, each one needs an answer:', ...[...told].map(describe)] : clean), picture, ...copy, ...(close ? [] : ['Its strip shows, from the top: texts, movement, sound. White lines are cuts.', QUESTIONS])].join('\n')
+	const important = [facts[0], ...copy, ...blockers.map(text => `Blocked: ${text}`)]
+	const summary = [...clean, ...[...told].filter(([text]) => !blockers.includes(text)).map(describe), ...loop, ...facts.slice(1)]
 	report(full, { brief: values.brief, important, summary, pictures: [picture] })
 } catch (error) {
-	console.error(`look: ${error instanceof Problem || error.code?.startsWith('ERR_PARSE_ARGS') ? error.message : error.stack}`)
-	process.exitCode = 2
+	quit('look', error)
 } finally {
 	rmSync(work, { recursive: true, force: true })
 }

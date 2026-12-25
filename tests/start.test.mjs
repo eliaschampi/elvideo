@@ -92,5 +92,5 @@ test('an open look gets its own cards, and the same guion always gets the same',
 	const dealt = await Promise.all(guiones.map((text, index) => deal('cards' + index, text)))
 	assert.equal(await deal('again', guiones[0]), dealt[0])
 	assert.equal(new Set(dealt).size, guiones.length)
-	for (let row = 0; row < 6; row++) assert.ok(new Set(dealt.map((cards) => cards.split(' · ')[row])).size > 1, `card ${row} is always the same`)
+	for (let row = 0; row < 5; row++) assert.ok(new Set(dealt.map((cards) => cards.split(' · ')[row])).size > 1, `card ${row} is always the same`)
 })

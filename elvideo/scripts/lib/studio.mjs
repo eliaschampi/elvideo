@@ -4,10 +4,11 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { createServer } from 'node:http'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DECODE, digest, each, faces, identity, once, openPage, probe, Problem, raise, run, senses, tidy, tool, words, wordTimes } from './machine.mjs'
+import { DECODE, digest, each, faces, ffmpeg, identity, once, openPage, probe, Problem, raise, senses, tidy, words, wordTimes } from './machine.mjs'
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), '../../assets')
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.wasm': 'application/wasm' }
+// The browser knows pictures and fonts by their first bytes.
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' }
 
 /** The frames of one clip as pictures, at the size the scene needs. Kept until the recording or the cut changes. Speed 0 holds one frame. */
 async function clip(file, { from, speed, fps, count, width, height, zoom, cutout }) {
@@ -27,7 +28,8 @@ async function clip(file, { from, speed, fps, count, width, height, zoom, cutout
 		const flat = source.hdr ? 'scale_vt=color_matrix=bt709:color_primaries=bt709:color_transfer=bt709,hwdownload,format=p010le,' : ''
 		const [matrix, range] = source.hdr ? ['bt709', 'tv'] : [source.matrix, source.range]
 		const colors = `scale=${size.join(':')}:flags=bicubic,format=yuv420p10,colorspace=ispace=${matrix}:iprimaries=bt709:itrc=bt709:irange=${range}:space=smpte170m:primaries=bt709:trc=bt709:range=pc:format=yuv420p`
-		await run(tool('ffmpeg'), ['-v', 'error', ...DECODE, ...(source.hdr ? ['-hwaccel_output_format', 'videotoolbox_vld'] : []), '-ss', String(start), '-t', String((frames / fps) * pace + 0.2), '-i', file, '-an', '-vf', `${flat}setpts=PTS/${pace},fps=${fps},${colors}`, '-frames:v', String(frames), '-strict', 'unofficial', '-color_range', 'pc', '-q:v', '2', '-y', join(draft, '%05d.jpg')])
+		// A photo is one frame, and seeking in it finds nothing.
+		await ffmpeg(['-v', 'error', ...DECODE, ...(source.hdr ? ['-hwaccel_output_format', 'videotoolbox_vld'] : []), ...(source.seconds < 0.1 ? [] : ['-ss', String(start)]), '-t', String((frames / fps) * pace + 0.2), '-i', file, '-an', '-vf', `${flat}setpts=PTS/${pace},fps=${fps},${colors}`, '-frames:v', String(frames), '-strict', 'unofficial', '-color_range', 'pc', '-q:v', '2', '-y', join(draft, '%05d.jpg')])
 	})
 	const made = readdirSync(plain).length
 	if (made <= skip) raise(`${basename(file)} has nothing at ${from} s`)
@@ -68,9 +70,11 @@ export async function serve(scene, receive = async () => {}, progress = () => {}
 		},
 		'@sound': async (query) => {
 			const source = media(query.get('src'))
-			const speed = Number(query.get('speed'))
+			const [speed, tune] = ['speed', 'tune'].map((name) => Number(query.get(name)))
 			if (!speed || !(await probe(source)).sound) return Buffer.alloc(0)
-			const { stdout } = await run(tool('ffmpeg'), ['-v', 'error', '-ss', query.get('from'), '-t', String(query.get('seconds') * speed), '-i', source, '-vn', ...(speed === 1 ? [] : ['-af', `atempo=${speed}`]), '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1'])
+			const pitch = 2 ** (tune / 12)
+			const filters = [tune ? `aresample=48000,asetrate=${48000 * pitch},aresample=48000` : '', speed === pitch ? '' : `atempo=${speed / pitch}`].filter(Boolean)
+			const { stdout } = await ffmpeg(['-v', 'error', '-ss', query.get('from'), '-t', String(query.get('seconds') * speed), '-i', source, '-vn', ...(filters.length ? ['-af', filters.join()] : []), '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1'])
 			return stdout
 		},
 		'@clips': async (query, body) => {
@@ -93,7 +97,7 @@ export async function serve(scene, receive = async () => {}, progress = () => {}
 		const url = new URL(request.url, 'http://localhost')
 		const [, key, ...path] = decodeURIComponent(url.pathname).split('/')
 		try {
-			// The page asks for footage and sound by name; what the browser fetches on its own for a tag is not needed.
+			// The page asks for footage and sound by name. What the browser fetches for a tag is not needed.
 			if (/^(video|audio)$/.test(request.headers['sec-fetch-dest']) || url.pathname === '/favicon.ico') {
 				response.writeHead(204).end()
 				return
@@ -134,13 +138,13 @@ export async function serve(scene, receive = async () => {}, progress = () => {}
 	return { address: `http://127.0.0.1:${server.address().port}/${secret}/${encodeURIComponent(basename(file))}`, recordings, close: () => server.close().closeAllConnections() }
 }
 
-/** Opens a scene with its camera ready. Returns the plan of the film and a way to ask the page for things. */
-export async function studio(scene, receive) {
+/** Opens a scene with its camera ready, after a script of ours if there is one. Returns its plan and a way to ask the page. */
+export async function studio(scene, receive, first) {
 	const notes = new Set()
 	let page
 	const server = await serve(scene, receive, () => page?.progress())
 	try {
-		page = await openPage(`${server.address}?render`, { width: 1280, height: 720, onMessage: (note) => notes.add(note) })
+		page = await openPage(`${server.address}?render`, { width: 1280, height: 720, first, onMessage: (note) => notes.add(note) })
 		if (!(await page.evaluate('Boolean(window.stage)'))) raise('the scene does not load stage.js. Add <script src="stage.js"></script> before <main>')
 		const plan = await page.evaluate('stage.studio.open()', { label: 'preparing the scene and media' })
 		for (const problem of plan.problems) notes.add(problem)

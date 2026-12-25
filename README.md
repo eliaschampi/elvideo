@@ -1,4 +1,4 @@
-# elvideo 0.3.0
+# elvideo 0.4.0
 
 Turn an idea, a script, voice, music or raw footage into an editable short film with Claude Code, Codex, OpenCode or Gemini CLI. The script sets the timing. One HTML page holds the picture and the mix. A local browser renders the page at exact times, then ffmpeg writes the MP4.
 
@@ -35,12 +35,28 @@ Both tracks are optional. The voice sets the clock. The music drops 12 dB under 
 ```html
 <video src="interview.mov" data-in="3.2" data-out="8.4"></video>
 <audio src="bed.mp3" data-duck="12" data-fade=".2 .6"></audio>
-<audio src="tap.wav" data-at="1.2" data-duck="0"></audio>
+<audio src="tap.wav" data-at="1.2" data-duck="0" data-pan="-.6"></audio>
 ```
+
+The page is the mixer, so moving a cue is one number and never a script. `data-pan` places a sound between left and right. `data-tune` changes its pitch by semitones at the same length.
 
 To move between computers, add `--save-words tiempos.json` to the voice check on a Mac with local transcription. A match creates a new file beside your working files. Take it with the exact recording. A fresh edit needs fresh timings.
 
 Without native speech recognition, add `--words tiempos.json` to both the voice check and the starter. Use ordered seconds such as `[[0.2,0.6,"Punto"],[0.7,1.1,"final"]]`. A supplied transcript checks text and timing bounds. Listen for a clipped syllable or an incorrect word. Check again against the finished MP4 using its own transcript.
+
+## Use real photos
+
+A photo is a clip that holds one frame. On a Mac `data-cutout` lifts the product off its background, ready to be printed in one ink over the page.
+
+```html
+<video src="coat.jpg" data-speed="0" data-for="3" muted data-cutout></video>
+```
+
+[Photos](elvideo/references/photos.md) tells where to find them, how to choose them, take the colors from them and join them with the letters.
+
+## Explain or tell
+
+For a voice that explains something or tells a story, draw one world and let something act on each phrase. [Explain](elvideo/references/explain.md) has two scenes to start from: lines of light for an idea without a body, and a drawn place with one lamp.
 
 ## When a track is missing
 
@@ -49,12 +65,13 @@ Run `node elvideo/scripts/voice.mjs guion.txt` for the reading alone. Record it 
 ### Optional Gemini 3.8 Flash TTS
 
 ```sh
-node elvideo/scripts/voice.mjs guion.txt --gemini Kore --style "cercana y tranquila"
+node elvideo/scripts/voice.mjs --voices
+node elvideo/scripts/voice.mjs guion.txt --gemini <speaker> --style "cercana y tranquila"
 ```
 
-This local preview needs no key. It prints the exact reading, style, output cap and estimated Standard cost at the token limits. Check [rates](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash-tts) and [project limits](https://aistudio.google.com/rate-limit). Free tier availability depends on the project. Google may review free input. A paid project can incur charges.
+The first command lists 16 men and 14 women by character. The second is a local preview and needs no key. It prints the exact reading, style, output cap and estimated Standard cost at the token limits. Check [rates](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash-tts) and [project limits](https://aistudio.google.com/rate-limit). Free tier availability depends on the project. Google may review free input. A paid project can incur charges.
 
-Only after authorizing that upload and any cost, add `--send`. The command sends text, style and voice to Google once and saves a fresh numbered WAV beside the script. It never sends media or visual notes. Verify the WAV with `voice.mjs guion.txt guion-Kore-1.wav` using the actual filename. Check usage after a timeout before considering another take.
+Only after authorizing that upload and any cost, add `--send`. The command sends text, style and voice to Google once and saves a fresh numbered WAV beside the script. It never sends media or visual notes. Verify the WAV with `voice.mjs guion.txt guion-<speaker>-1.wav` using the actual filename. Check usage after a timeout before considering another take.
 
 On each computer provide `GEMINI_API_KEY` in the calling process or in a private environment file. The process wins. The fallback is `$XDG_CONFIG_HOME/elvideo/env` or `~/.config/elvideo/env`, with one line of the form `GEMINI_API_KEY=…`. Set the file mode to 600. The generator reads it only on send. Keep secrets out of chat, scenes, shell history and the checkout.
 
@@ -62,7 +79,7 @@ On each computer provide `GEMINI_API_KEY` in the calling process or in a private
 
 A silent film follows explicit durations or estimated reading time. Add `--size 1920x1080 --fps 30` for landscape.
 
-The page starts as a gray rehearsal: the words of each beat with its visual note in a box. It is gray on purpose, so nobody mistakes it for a look. Its direction note asks what the viewer can see change. For an open brief, `start.mjs` also suggests six independent ideas. Draw each beat in its own section. `look.mjs` lists the ones still missing. For continuous motion, place your subject outside the sections and give it stops inside a script in `main`.
+The page starts as a gray rehearsal: the words of each beat with its visual note in a box. It is gray on purpose, so nobody mistakes it for a look. Its direction note asks for three stills: the opening, the turn and the payoff. For an open brief, `start.mjs` also deals five cards to tell ideas apart: view, light, matter, movement and letters. Draw the stills, look at them with `look.mjs scene.html --at 0,turn,end` and animate once somebody says yes. Draw each beat in its own section. `look.mjs` lists the ones still missing. For continuous motion, place your subject outside the sections and give it stops inside a script in `main`.
 
 ```js
 stage.move('#ball', [
@@ -90,7 +107,7 @@ Open the printed sheet. Does the match become the ice pop, and does its glaze fi
 <canvas data-solid id="gota" style="--wall: .6"><script type="x-shader/solid">
 uniform float squash;
 vec2 map(vec3 p) { return vec2(sdEllipsoid(p, vec3(.3 + squash, .3 - squash, .3)), 0); }
-Matter matter(float id, vec3 p, vec3 n) { return jelly(hex(0xff1f4b)); }
+Matter matter(float id, vec3 p, vec3 n) { return jelly(hex(0xb3283f)); }
 </script></canvas>
 ```
 
@@ -135,18 +152,18 @@ Six fresh agents got the skill, one short brief each and no examples to look at:
 <img src="evals/results/0.2.0-blind.webp" width="720" alt="Six moments of each film: a sail that becomes a backpack, an ice cube with a face, and a paper café whose shutter rises">
 <img src="evals/results/0.2.0-blind-2.webp" width="720" alt="Six moments of each film: a restaurant bill that splits into three glass cards, and a cube of soap film that relaxes into a round bubble">
 
-[The skill](elvideo/SKILL.md#start-here) starts with one reference. A small correction stays local. For original work, compare different ways to show an event that belongs to the subject. It inspects the scene on mute and measures the finished export. No workflow guarantees sharing or reach.
+[The skill](elvideo/SKILL.md#start-here) starts with one reference. A small correction stays local. For original work it offers up to three ideas, draws the chosen one as three stills and animates after a yes. It inspects the scene on mute and measures the finished export. No workflow guarantees sharing or reach.
 
 ## Tools
 
 | Command under `elvideo/scripts/` | What it does |
 | --- | --- |
-| `start.mjs guion.txt [scene.html]` | Creates a gray rehearsal with optional `--voice` and `--music`. Deals six cards for an open look. |
-| `voice.mjs guion.txt [take]` | Prints the reading or checks a take. Accepts edited HTML scenes locally. Exit 1 flags differences or digital silence and 2 indicates failure. |
-| `takes.mjs footage/ --brief` | Reads recordings as phrases and contact sheets. Use `--no-speech` for effects and music. Use `--from 2 --to 5` on one take for exact word times. |
-| `look.mjs scene.html --brief` | Checks layout, legibility, cuts, faces when available and sound. Asks about beats not drawn, words alone on a flat ground and pictures without color. Says whether a loop closes. Open the sheet. Use `--at 0,1.2` or a scene cue like `--at vuelo.rebota` for close views and `--part 0,420,1080,860` for a piece at real size. |
+| `start.mjs guion.txt [scene.html]` | Creates a gray rehearsal with optional `--voice` and `--music`. Deals five cards for an open look. |
+| `voice.mjs guion.txt [take]` | Prints the reading or checks a take. Accepts edited HTML scenes locally. Exit 1 flags differences or digital silence and 2 indicates failure. `--voices` lists the speakers for `--gemini`. |
+| `takes.mjs footage/ --brief` | Reads recordings as phrases and contact sheets. Use `--no-speech` for effects and music. Use `--from 2 --to 5` on one take for exact word times. A heavy sound gets a light copy. |
+| `look.mjs scene.html --brief` | Checks layout, legibility, cuts, faces when available and sound. Reads the words painted on a canvas too and names the ones it could not check. Asks about beats not drawn, words alone on a flat ground, pictures without color and what each strong color says when there are many. Says whether a loop closes. Open the sheet. Use `--at 0,1.2` or a scene cue like `--at vuelo.rebota` for close views and `--part 0,420,1080,860` for a piece at real size. |
 | `render.mjs scene.html [film.mp4]` | Encodes at final resolution. `--draft` halves dimensions and skips shutter sampling. `--from` and `--to` export a range. `--play` opens a live session until Ctrl-C. |
-| `look.mjs film.mp4 --brief` | Measures the actual file, including loudness, silence, estimated cuts, motion and speech. `--no-speech` skips transcription. |
+| `look.mjs film.mp4 --brief` | Measures the actual file, including loudness, silence, estimated cuts, motion and speech. `--no-speech` skips transcription. It leaves a light copy to watch and hear, so no agent has to open the whole file. |
 
 Brief mode keeps blockers visible, limits the remaining text to 1,600 characters and gives a path to overflow. Its sheet shows a few even moments and the ones where most changes, because that is where a transition breaks. Omit the flag for the full read. Measurements are prompts for judgment. A deliberate pause can be the punchline.
 
@@ -173,6 +190,6 @@ node --test --test-concurrency=1
 bash -n install.sh
 ```
 
-[Scenarios](evals/scenarios.md) cover creative judgment. [0.3.0 measurements](evals/results/0.3.0.md) cover context, voice, budgets and the named storyboard. Rule IDs `F1`–`F10` keep their meanings across releases.
+[Scenarios](evals/scenarios.md) cover creative judgment. [0.4.0 measurements](evals/results/0.4.0.md) cover the review of painted words, light copies, the size of each route and a film made with the new guides. Rule IDs `F1`–`F10` keep their meanings across releases.
 
 [MIT](LICENSE) · [Sources and design decisions](SOURCES.md)

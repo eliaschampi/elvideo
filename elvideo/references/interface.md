@@ -2,10 +2,10 @@
 
 For a product demo, pick the action a viewer should be able to repeat and the visible proof it worked.
 
-1. Keep approved screen footage when it shows the action clearly. For an animated reconstruction use the product's actual type, spacing, states and language. Verify claims and numbers (F8).
-2. Frame the control and the result together where possible. Cut in closer if small details carry the decision. Retain enough surrounding UI to locate them.
+1. Keep approved screen footage when it shows the action clearly. A reconstruction uses the product's actual type, spacing, states and language. Verify claims and numbers (F8).
+2. Frame the control and the result together where possible. Cut in closer for a small detail, with enough around it to know where it is.
 3. Let the change begin where the action happens. A cursor can pause over the target while the rest stays still. If a gesture crosses a cut, keep its direction.
-4. Hold on the resulting state. Use material effects when they explain the product or suit the brief.
+4. Hold on the resulting state. Glass, light and depth say what is in front and what answers.
 
 ## Glass
 
@@ -13,9 +13,9 @@ For a product demo, pick the action a viewer should be able to repeat and the vi
 
 ```html
 <style>
-main { background: radial-gradient(90% 60% at 0 0, #7a4dff, transparent), radial-gradient(90% 60% at 100% 40%, #0aa5ff, transparent), #1b0f3a; color: #fff; font: 650 60px/1.2 system-ui, sans-serif }
-.behind { position: absolute; left: 60px; top: 460px; font: 900 420px/1 system-ui, sans-serif; color: #a98bff }
-#card { position: absolute; left: 90px; top: 720px; width: 820px; height: 380px; padding: 70px; box-sizing: border-box; border-radius: 76px; background: #1a103855; box-shadow: 0 60px 120px -30px #0009; --frost: 13 }
+main { background: radial-gradient(90% 60% at 0 0, #2f6bff, transparent), radial-gradient(90% 60% at 100% 40%, #0fae9f, transparent), #081434; color: #fff; font: 650 60px/1.2 system-ui, sans-serif }
+.behind { position: absolute; left: 60px; top: 460px; font: 900 420px/1 system-ui, sans-serif; color: #8fd3ff }
+#card { position: absolute; left: 90px; top: 720px; width: 820px; height: 380px; padding: 70px; box-sizing: border-box; border-radius: 76px; background: #0a1a3f55; box-shadow: 0 60px 120px -30px #0009; --frost: 13 }
 </style>
 <main data-size="1080x1920" data-fps="30" data-seconds="3">
 	<div class="behind" aria-hidden="true">Hola</div>
@@ -47,6 +47,4 @@ main { background: radial-gradient(90% 60% at 0 0, #7a4dff, transparent), radial
 
 ## One color, the whole skin
 
-For a single-hue theme, derive colors from `oklch(.54 .19 var(--h))`, and changing the brand is one number. To pass from one skin to the next, put both in the same place and open the second one from the point of contact with `clip-path: circle(calc(var(--open) * 1700px) at 700px 700px)`. Clear skins add up when they overlap: cut the same circle out of the first one with a `mask`.
-
-Keep typing sounds off a silent demo. For supplied key clicks, match contact with the [mix](sound.md).
+With colors from `oklch(.54 .19 var(--h))`, changing the brand is one number. To pass from one skin to the next, put both in the same place and open the second one from the point of contact with `clip-path: circle(calc(var(--open) * 1700px) at 700px 700px)`. Clear skins add up: cut the same circle out of the first one with a `mask`.

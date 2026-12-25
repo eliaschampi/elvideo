@@ -61,6 +61,16 @@ test('the shutter stays open: what moves leaves a trail, what rests stays sharp'
 	assert.ok(Math.max(...moving) < Math.max(...still) - 15, `${Math.max(...moving)} moving, ${Math.max(...still)} at rest`)
 })
 
+test('several recordings and drawings, each in its own box, are all seen', async () => {
+	const clip = await record('boxed.mp4', 'color=0x3355cc:s=360x160:r=30:d=1')
+	const boxes = [`<video src="${clip}" data-for="1" muted></video>`, '<canvas width="360" height="160"></canvas>'].flatMap((inside, column) => [0, 200].map((top) => `<div style="position:absolute;left:${column * 380}px;top:${top}px;width:360px;height:160px">${inside}</div>`))
+	const target = await film(scene('boxes', `<main data-size="740x360" data-fps="30" data-seconds="1">${boxes.join('')}<script>for (const drawing of document.querySelectorAll('canvas')) { const pen = drawing.getContext('2d'); pen.fillStyle = '#e8542f'; pen.fillRect(0, 0, 360, 160) }</script></main>`))
+	for (const [x, wanted] of [[0, [51, 85, 204]], [380, [232, 84, 47]]]) for (const y of [0, 200]) {
+		const seen = await patch(target, 10, [x + 100, y + 40, 100, 60])
+		assert.ok(seen.every((value, channel) => Math.abs(value - wanted[channel]) < 8), `box at ${x}, ${y}: ${seen}`)
+	}
+})
+
 test('the same scene gives the same film', async () => {
 	const body = `<style>.char{animation:fall .8s var(--drop) calc(var(--i)*.04s) both}@keyframes fall{from{transform:translateY(-500px) rotate(-20deg)}}h1{font:900 90px sans-serif}</style>
 		<main data-size="360x640" data-fps="30" data-grain=".04" data-glow=".2"><section data-for="1.5" style="background:#dfe8d2"><h1 data-split="chars" data-sound="whoosh .1">Igual que ayer</h1></section></main>`

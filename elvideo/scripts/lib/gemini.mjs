@@ -6,6 +6,12 @@ import { parseEnv } from 'node:util'
 import { audible, onExit, raise, tool } from './machine.mjs'
 
 const MODEL = 'gemini-3.8-flash-tts'
+/** The speakers of this model, in Google's own words. */
+const SPEAKERS = {
+	man: { Achird: 'friendly', Algenib: 'gravelly', Algieba: 'smooth', Alnilam: 'firm', Charon: 'informative', Enceladus: 'breathy', Fenrir: 'excitable', Iapetus: 'clear', Orus: 'firm', Puck: 'upbeat', Rasalgethi: 'informative', Sadachbia: 'lively', Sadaltager: 'knowledgeable', Schedar: 'even', Umbriel: 'easy-going', Zubenelgenubi: 'casual' },
+	woman: { Achernar: 'soft', Aoede: 'breezy', Autonoe: 'bright', Callirrhoe: 'easy-going', Despina: 'smooth', Erinome: 'clear', Gacrux: 'mature', Kore: 'firm', Laomedeia: 'upbeat', Leda: 'youthful', Pulcherrima: 'forward', Sulafat: 'warm', Vindemiatrix: 'gentle', Zephyr: 'bright' },
+}
+export const voices = Object.entries(SPEAKERS).map(([who, named]) => `${who}: ${Object.entries(named).map((pair) => pair.join(' ')).join(', ')}`).join('\n')
 const LIMIT = 48 * 1024 ** 2 // 16,384 tokens at 25/s, mono 24 kHz WAV as base64, plus JSON
 
 function apiKey() {
@@ -23,14 +29,14 @@ function apiKey() {
 }
 
 export function plan(text, voice, style) {
-	if (!/^[A-Za-z][a-zA-Z0-9-]{0,63}$/.test(voice)) raise('--gemini needs a speaker name such as Kore')
+	const who = Object.keys(SPEAKERS).find((kind) => Object.hasOwn(SPEAKERS[kind], voice)) ?? raise(`no speaker called ${voice}. There are\n${voices}`)
 	if (Buffer.byteLength(text) + Buffer.byteLength(style ?? '') > 32_768) raise('split the reading into shorter scripts')
 	const count = text.split(/\s+/).length
 	const maxOutputTokens = Math.min(16_384, 500 + count * 30)
 	// Standard USD per million tokens. Use the input ceiling so preview never needs a token-count request.
 	const [inputRate, audioRate] = Date.now() < Date.UTC(2027, 0, 1) ? [0.5, 9] : [1, 18]
 	const microUSD = 8192 * inputRate + maxOutputTokens * audioRate
-	const preview = `${MODEL} · ${voice} · ${count} words · 0 requests
+	const preview = `${MODEL} · ${voice}, ${who}, ${SPEAKERS[who][voice]} · ${count} words · 0 requests
 Up to ${maxOutputTokens} audio tokens (~${maxOutputTokens / 25} s). Standard estimate at limits USD ${(microUSD / 1_000_000).toFixed(6)}. Free tier subject to quota.
 --send sends this reading and style to Google once. Free input may be reviewed. Billing depends on the project.`
 	const body = {

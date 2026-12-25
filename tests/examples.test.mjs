@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { each } from '../elvideo/scripts/lib/machine.mjs'
+import { each, run, tool } from '../elvideo/scripts/lib/machine.mjs'
 import { folder, record, skill } from './kit.mjs'
 
 const SHELF = fileURLToPath(new URL('../elvideo/references/', import.meta.url))
@@ -23,6 +23,7 @@ test('every example works', { concurrency: 3 }, async (suite) => {
 	const picture = (color) => `color=0x${color}:s=540x960:r=30:d=4,drawbox=x=180:y=300:w=180:h=300:c=0xf2e8d5:t=fill`
 	const taps = "aevalsrc='.6*sin(2*PI*900*t)*exp(-40*mod(t,1))':s=48000:d=4"
 	await Promise.all(Object.entries({ take: '2c5f4a', a: '37506b', b: '7a3b2e', detail: 'c9a24b' }).map(([name, color]) => record(`${name}.mp4`, picture(color), taps)))
+	await run(tool('ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', picture('2c5f4a'), '-frames:v', '1', '-y', join(folder, 'coat.jpg')])
 	const said = 'it was still there in the middle of the road'.split(' ').map((word, index) => [0.3 + index * 0.23, 0.5 + index * 0.23, word])
 	writeFileSync(join(folder, 'words.json'), JSON.stringify(said))
 	await each(examples, 3, ({ name, code }, index) => suite.test(name, { skip: code.includes('data-cutout') && process.platform !== 'darwin' && 'cutouts need a Mac' }, async () => {

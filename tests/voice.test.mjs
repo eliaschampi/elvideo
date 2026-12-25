@@ -36,6 +36,18 @@ test('standard cost at both rate dates and output token ceiling', (t) => {
 	assert.throws(() => plan('a'.repeat(32769), 'Kore'), /split/)
 })
 
+test('the speakers are listed by character, and an unknown one is refused with the list', () => {
+	const ask = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' })
+	const listed = ask('--voices')
+	assert.equal(listed.status, 0)
+	const [men, women, ...rest] = listed.stdout.trim().split('\n').map((row) => row.split(': '))
+	assert.deepEqual([men[0], women[0], rest], ['man', 'woman', []])
+	assert.deepEqual([men, women].map(([, names]) => names.split(', ').length), [16, 14])
+	assert.match(men[1], /Orus firm/)
+	assert.match(plan(reading, 'Orus').preview, /Orus, man, firm/)
+	assert.throws(() => plan(reading, 'orus'), /no speaker called orus[^]*Orus firm/)
+})
+
 test('preview and invalid combinations never send, even with a key', async () => {
 	const { dir, put } = await desk('offline')
 	put('offline.mjs', 'globalThis.fetch = () => process.exit(99)')

@@ -2,6 +2,24 @@
 
 These references and the supplied voice patch informed the design. No external engine or animation pack ships with the skill.
 
+## What changed in 0.4.0
+
+On 24 December 2026 four agents made a film from the same open brief, thanking the customers of a shop at Christmas. The owner compared the four, and the logs of the sessions showed where the time and the tokens went.
+
+| Source | Decision |
+| --- | --- |
+| Films that paint their words on a canvas | Two of the four did, and the review said nothing about their texts: they were only dots. The page now notes each word as it is painted. Labels with one defect share a lead, and what could not be checked is named. |
+| The film the owner refused as childish and too colorful | It had eight strong colors over 59 % of the picture. The others had one or two and stayed under 24 %. More than three over 30 % is now a question: what does each one say? No number is right, so the guides name none. The color card is gone. |
+| An agent that sends every file it opened again at each step | A 37 MB film cost it 54 minutes of waiting. `look.mjs` and `takes.mjs` print a light copy. Eight finished films went from 270 to 5.6 MB in 12 seconds. |
+| Where the tokens went | Choosing an idea and making the sound took 44 % in one session. Now there are at most three ideas, then three stills before any movement, and five cards instead of six. The stage mixes, with side and pitch on each sound, so nobody writes a mixer. |
+| The only voice the guide named was in every film | The guide names none. `--voices` lists them by [gender](https://docs.cloud.google.com/text-to-speech/docs/gemini-tts) and [character](https://aistudio.google.com/docs/speech-generation), in Google's words. |
+| The design the owner liked most, and generated pictures that people noticed | The first used the shop's own photos. The [photos guide](elvideo/references/photos.md) puts them first. |
+| Two new agents with the same short brief, six real photos and some music | Both offered three ideas, drew three stills and stopped for a yes. The first film was photos taking turns with a slow zoom, so the photos guide now calls that slides. The second printed a receipt and tore it off. They took 4 and 5 minutes, without the wait for the yes. Notes about the owner's taste were in their view, so this says little about color. |
+| Two narrated films the owner calls modern: a story drawn with simple figures and light, and a phone scam told with lines of neon | Something acts on every phrase, each color means someone, one kit of pieces lasts the whole film and the captions light up with the voice. The guides had turned cautious, with photos before drawing, two or three colors and no sound made in code. They now share one idea: everything in a film has a job. [Explain](elvideo/references/explain.md) has two scenes to start from. |
+| A nine second greeting made with the new guides | Four notifications sing the first notes of a public domain carol, the phone goes off, and one dot of its clock falls and lights the tree they had been building. An outside model that saw only the light copy told the story in order, read every word and named the cause of the light. It also called the first version a template, for its even gold outlines, its glow and a loose bulb. Two lines went back to the guides: make the last frame out of what was already there, and let each movement be a note of the melody. |
+| What made room for it | Lines the review already prints, pointers the start table already gives, and a ban that contradicted the stage's own sounds. The package limit went from 256 to 264 KB with the owner's permission. The other limits stay. |
+| Defects found on the way | Chromium showed only the first of several canvases in separate boxes, so each one now has its own `contain: paint`. A JPEG used as a still clip failed because ffmpeg skipped its only frame. Film grain passed for movement, so the review missed stretches where nothing moves. |
+
 ## Voice, recordings and handoff in 0.3.0
 
 | Source | Decision |

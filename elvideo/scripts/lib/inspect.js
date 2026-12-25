@@ -13,10 +13,15 @@ window.photograph = async (frames, [width, height], part) => {
 }
 
 window.inspect = async ({ width, height, fps, frames, glance, first, last }) => {
-	const { studio } = window.stage
+	const { stage: { studio }, painted } = window
 	const main = document.querySelector('main')
 	const leads = []
 	const lead = (frame, message) => leads.push([Number((frame / fps).toFixed(2)), message])
+	const quote = ({ words }) => `"${words.length > 30 ? `${words.slice(0, 28)}…` : words}"`
+	const named = (text) => (text.words === undefined ? studio.named(text.owner) : `canvas${text.owner.id && `#${text.owner.id}`} ${quote(text)}`)
+	/** Forty painted labels with one defect are one thing to fix, so they share a lead. */
+	const flaws = {}
+	const tell = (text, frame, message, kind, worth = 0) => (text.words === undefined ? lead(frame, `${named(text)}: ${message}`) : (flaws[kind] ??= []).push({ text, frame, message, worth }))
 	let lastUpdate = performance.now()
 	const progress = () => {
 		if (performance.now() - lastUpdate < 5000) return
@@ -27,14 +32,14 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 	const samples = []
 	for (let frame = first; frame < last; frame += step) samples.push(frame)
 	const page = (wide, high) => Object.assign(document.createElement('canvas'), { width: wide, height: high }).getContext('2d', { willReadFrequently: true })
-	const picture = async (context, frame, blurred) => {
-		const film = await studio.still(frame, blurred)
+	const pixels = async (context, frame) => {
+		const { width: wide, height: high } = context.canvas
 		context.imageSmoothingQuality = 'high'
-		context.drawImage(film, 0, 0, context.canvas.width, context.canvas.height)
-		return context
+		context.drawImage(await studio.still(frame, false), 0, 0, wide, high)
+		return context.getImageData(0, 0, wide, high).data
 	}
 
-	// ---- Text: where it is, how large, for how long ----------------------------------------------------
+	// ---- Text: where it is, how large, for how long
 
 	const bare = document.createElement('style')
 	bare.textContent = 'main[data-bare] * { -webkit-text-fill-color: transparent !important }'
@@ -51,8 +56,10 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 	}
 	/** Shows one moment and finds the text nodes it has: a scene may write a number anew every time. */
 	const turn = (frame) => {
+		painted.round++
 		studio.seek(frame / fps)
-		for (const text of texts.values()) text.nodes = []
+		for (const text of texts.values()) Object.assign(text, { nodes: [], now: undefined })
+		canvases.forEach(listen)
 		const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			if (!node.data.trim()) continue
@@ -64,7 +71,51 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 		}
 	}
 
-	/** How visible an element is, how much its ancestors enlarge it and how many degrees they turn it, at the moment the page shows. */
+	const spoken = /[\p{L}\p{N}].*[\p{L}\p{N}]/u // a lone letter is part of a round seal, or a drawing
+	const shape = (words) => words.replace(/\s+/g, '').replace(/\d+/g, '0') // a number that counts is one text
+	const spelled = (words) => shape(words).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+	const canvases = [...main.querySelectorAll('canvas:not([data-clip], [data-solid], [aria-hidden="true"])')]
+	/** Finds the texts of a canvas. Scenes paint by lines, words or letters, so what follows on one line is one text. */
+	function listen(canvas, index) {
+		const box = canvas.getBoundingClientRect()
+		if (!box.width) return // it only feeds a texture
+		const page = new DOMMatrix([box.width / canvas.width, 0, 0, box.height / canvas.height, box.left, box.top])
+		const { alpha } = standing(canvas, new Map())
+		const lines = []
+		for (const { words, round, size, dots: [start, end, ...corners] } of painted.runs(canvas).map((run) => painted.carry(run, page, alpha)).filter((run) => run.alpha >= 0.5)) {
+			let line = lines.at(-1)
+			if (!words.trim()) {
+				if (line) line.words += ' '
+				continue
+			}
+			// An outline or a shadow repeats the words in their place.
+			if (line?.last === words && Math.hypot(start[0] - line.start[0], start[1] - line.start[1]) < size * 0.15) continue
+			const turned = Math.atan2(end[1] - start[1], end[0] - start[0])
+			const [across, down] = line ? [start[0] - line.end[0], start[1] - line.end[1]] : [Infinity, 0]
+			const ahead = across * Math.cos(turned) + down * Math.sin(turned)
+			const beside = Math.abs(down * Math.cos(turned) - across * Math.sin(turned))
+			if (!(ahead > -size * 0.4 && ahead < size * 1.2 && beside < size * 0.2 && Math.abs(turned - line.turned) < 0.05 && Math.abs(size / line.size - 1) < 0.35)) lines.push((line = { words: '', size, turned, live: true, xs: [], ys: [] }))
+			else if (ahead > size * (words.length > 1 ? 0.12 : 0.45)) line.words += ' '
+			Object.assign(line, { words: line.words + words, size: Math.min(size, line.size), start, end, last: words, live: line.live && round === painted.round })
+			for (const [x, y] of corners) line.xs.push(x), line.ys.push(y)
+		}
+		for (const { words: said, size, turned, live, xs, ys } of lines) {
+			const words = said.trim().replace(/\s+/g, ' ')
+			if (!spoken.test(words)) continue
+			const key = `${index} ${shape(words)}`
+			if (!texts.has(key)) texts.set(key, { owner: canvas, words, nodes: [], seen: [], settled: [] })
+			const text = texts.get(key)
+			text.counts ||= text.words !== words
+			text.words = words
+			text.now ??= { rows: [], words, size, live, tilted: Math.abs(turned) > 0.035 }
+			const row = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+			const again = text.now.rows.findIndex((other) => shared(row, other) > area(row) / 2)
+			text.now.rows[again < 0 ? text.now.rows.length : again] = row
+			text.now.size = Math.min(size, text.now.size)
+		}
+	}
+
+	/** How visible an element is now, how much its ancestors enlarge it and how many degrees they turn it. */
 	function standing(element, known) {
 		if (element === main || !element) return { alpha: 1, scale: 1, turn: 0 }
 		if (known.has(element)) return known.get(element)
@@ -91,7 +142,8 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 		return share
 	}
 
-	function measure({ nodes }) {
+	function measure({ nodes, now }) {
+		if (now) return now
 		const known = new Map()
 		const rows = []
 		let words = ''
@@ -171,33 +223,42 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 	const alone = (wordy.length * step) / fps
 	if (texts.size > 2 && alone >= 3 && wordy.length > samples.length * 0.6 && !main.querySelector('script[type="x-shader/lens"], [data-rehearsal]')) lead(wordy[0], `words alone on a flat ground for ${alone.toFixed(1)} s. What does the viewer see happen?`)
 
+	// A text that is typed or highlighted leaves pieces of itself. The whole answers for them.
+	const halfway = ({ settled }) => settled[settled.length >> 1]
+	for (const [key, text] of texts) {
+		if (text.words === undefined) continue
+		const now = halfway(text)
+		const whole = (other) => other !== text && other.owner === text.owner && other.words && shape(other.words).includes(shape(text.words)) && (!now || (halfway(other) && covered(now.rows, halfway(other).rows) > total(now.rows) / 2))
+		if ([...texts.values()].some(whole)) texts.delete(key)
+	}
+	// Nobody has to read what the voice is saying.
+	const script = spelled([...document.querySelectorAll('script[type="text/guion"]')].map(({ textContent }) => textContent).join(' '))
+
 	const small = Math.min(width, height) * 0.03
 	const tall = height > width * 1.5
 	const overlaps = new Set()
 	for (const text of texts.values()) {
-		const name = studio.named(text.owner)
-		const middle = text.settled[text.settled.length >> 1]
 		if (!text.seen.length) continue
+		const middle = (text.middle = halfway(text))
 		if (!middle) {
-			lead(text.seen[0], `${name}: never stands still long enough to read`)
+			tell(text, text.seen[0], 'never stands still long enough to read', 'restless')
 			continue
 		}
-		text.middle = middle
 		studio.seek(middle.frame / fps)
-		if (covered(middle.rows, [opening(text.owner)]) < covered(middle.rows, [frameBox]) * 0.985) lead(middle.frame, `${name}: something crops its letters. Look at accents and tails`)
-		if (middle.size < small) lead(middle.frame, `${name}: ${Math.round(middle.size)} px is small on a phone. ${Math.round(small)} is the least, ${Math.round(small * 1.8)} is comfortable`)
-		if (covered(middle.rows, [frameBox]) < total(middle.rows) * 0.98) lead(middle.frame, `${name}: the edge of the frame cuts it`)
+		if (covered(middle.rows, [opening(text.owner)]) < covered(middle.rows, [frameBox]) * 0.985) tell(text, middle.frame, 'something crops its letters. Look at accents and tails', 'cropped')
+		if (middle.size < small) tell(text, middle.frame, `${Math.round(middle.size)} px is small on a phone. ${Math.round(small)} is the least, ${Math.round(small * 1.8)} is comfortable`, 'small', middle.size)
+		if (covered(middle.rows, [frameBox]) < total(middle.rows) * 0.98) tell(text, middle.frame, 'the edge of the frame cuts it', 'edge')
 		else if (tall) {
 			// Each app draws its own buttons. These are the parts most of them cover.
-			const zones = [['the top 8 %', { left: 0, top: 0, right: width, bottom: height * 0.08 }], ['the bottom 20 %', { left: 0, top: height * 0.8, right: width, bottom: height }], ['the right edge', { left: width * 0.88, top: height * 0.5, right: width, bottom: height * 0.8 }]]
-			for (const [where, zone] of zones) if (covered(middle.rows, [zone]) > total(middle.rows) * 0.1) lead(middle.frame, `${name}: in ${where}, where apps put their own buttons and text`)
+			const zones = [['the top 8 %', { ...frameBox, bottom: height * 0.08 }], ['the bottom 20 %', { ...frameBox, top: height * 0.8 }], ['the right edge', { left: width * 0.88, top: height * 0.5, right: width, bottom: height * 0.8 }]]
+			for (const [where, zone] of zones) if (covered(middle.rows, [zone]) > total(middle.rows) * 0.1) tell(text, middle.frame, `in ${where}, where apps put their own buttons and text`, where)
 		}
-		const time = (text.settled.length * step) / fps
+		const time = ((text.counts ? text.seen : text.settled).length * step) / fps
 		const needed = 0.3 + middle.words.length / 17
-		if (!text.owner.closest('[data-captions], [data-spoken]') && time < needed - step / fps) lead(text.seen[0], `${name}: still for ${time.toFixed(1)} s and needs ${needed.toFixed(1)} s to read`)
+		if (!text.owner.closest('[data-captions], [data-spoken]') && !(text.words && script.includes(spelled(text.words))) && time < needed - step / fps) tell(text, text.seen[0], `still for ${time.toFixed(1)} s and needs ${needed.toFixed(1)} s to read`, 'brief', time - needed)
 		for (const other of texts.values()) {
 			if (other === text || other.owner.contains(text.owner) || text.owner.contains(other.owner)) continue
-			const pair = [text, other].map(({ owner }) => studio.named(owner)).sort().join(' and ')
+			const pair = [text, other].map(named).sort().join(' and ')
 			if (overlaps.has(pair)) continue
 			// The same words in the same place are one text drawn in two parts. The box around a tilted text is larger than its letters.
 			const clash = text.settled.find((now) => !now.tilted && other.settled.some(({ frame, rows, words, tilted }) => frame === now.frame && !tilted && words !== now.words && covered(now.rows, rows) > Math.min(total(now.rows), total(rows)) * 0.2))
@@ -207,22 +268,25 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 		}
 	}
 
-	// ---- Contrast, read from the finished pixels ---------------------------------------------------------
+	// ---- Contrast, read from the finished pixels
 
 	const LINEAR = Float32Array.from({ length: 256 }, (_, value) => (value <= 10 ? value / 3294.6 : ((value / 255 + 0.055) / 1.055) ** 2.4))
 	const light = (data, place) => 0.2126 * LINEAR[data[place]] + 0.7152 * LINEAR[data[place + 1]] + 0.0722 * LINEAR[data[place + 2]]
 	const full = page(width, height)
-	const waiting = [...texts.values()].filter(({ middle }) => middle)
+	const waiting = [...texts.values()].filter(({ middle }) => middle && middle.live !== false) // a stored text is painted with its ground
 	while (waiting.length) {
 		await progress()
 		const { frame } = waiting[0].middle
 		const together = waiting.filter(({ settled }) => settled.some((now) => now.frame === frame))
 		together.forEach((text) => waiting.splice(waiting.indexOf(text), 1))
-		const written = (await picture(full, frame, false)).getImageData(0, 0, width, height).data
+		const written = await pixels(full, frame)
 		main.dataset.bare = ''
-		const blank = (await picture(full, frame, false)).getImageData(0, 0, width, height).data
+		painted.hush = true
+		const blank = await pixels(full, frame)
+		painted.hush = false
 		delete main.dataset.bare
-		for (const { owner, settled } of together) {
+		for (const text of together) {
+			const { owner, settled } = text
 			const dots = []
 			let most = 0
 			for (const { left, top, right, bottom } of settled.find((now) => now.frame === frame).rows) {
@@ -238,17 +302,18 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 				}
 			}
 			if (dots.length < 8) {
-				if (getComputedStyle(owner).webkitTextFillColor !== 'rgba(0, 0, 0, 0)') lead(frame, `${studio.named(owner)}: it is on the page and nobody can see it`)
+				text.unseen = true
+				if (getComputedStyle(owner).webkitTextFillColor !== 'rgba(0, 0, 0, 0)') tell(text, frame, 'it is on the page and nobody can see it', 'unseen')
 				continue
 			}
 			// The body of each letter counts, not its soft edge. The worst tenth decides, because one lost letter spoils a word.
 			const ratios = dots.filter(([change]) => change > most * 0.6).map(([, ratio]) => ratio).sort((one, two) => one - two)
 			const worst = ratios[Math.floor(ratios.length / 10)]
-			if (worst < 3) lead(frame, `${studio.named(owner)}: contrast ${worst.toFixed(1)} where it is weakest. 3 is the least, 4.5 reads in sunlight`)
+			if (worst < 3) tell(text, frame, `contrast ${worst.toFixed(1)} where it is weakest. 3 is the least, 4.5 reads in sunlight`, 'pale', worst)
 		}
 	}
 
-	// ---- Faces -------------------------------------------------------------------------------------------
+	// ---- Faces
 
 	const clips = studio.items().filter(({ element }) => element.matches('canvas[data-clip]'))
 	const asked = clips.map((item) => ({ item, frames: samples.filter((frame, index) => index % 3 === 0 && frame / fps >= item.at && frame / fps < item.end) })).filter(({ frames: own }) => own.length && texts.size)
@@ -275,12 +340,12 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 				const face = faces.find((box) => rows.length && covered(rows, [box]) > area(box) * 0.04)
 				if (!face || touched.has(text)) continue
 				touched.add(text)
-				lead(own[order], `${studio.named(text.owner)}: covers a face`)
+				tell(text, own[order], 'covers a face', 'face')
 			}
 		}
 	}
 
-	// ---- Movement ------------------------------------------------------------------------------------------
+	// ---- Movement
 
 	// Every glance goes to one large picture that is read once at the end, because each reading stops the graphics card.
 	const [across, down] = glance
@@ -294,28 +359,48 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 	}
 	const glances = new Uint8Array(samples.length * across * down)
 	let colored = 0
+	const strong = Array(12).fill(0) // by hue
 	for (const index of samples.keys()) {
 		const { data } = wall.getImageData(...place(index))
 		for (let dot = 0; dot < across * down; dot++) {
 			const [red, green, blue] = [data[dot * 4], data[dot * 4 + 1], data[dot * 4 + 2]]
 			glances[index * across * down + dot] = 0.2126 * red + 0.7152 * green + 0.0722 * blue
-			if (Math.max(red, green, blue) - Math.min(red, green, blue) > 60) colored++
+			const [most, least] = [Math.max(red, green, blue), Math.min(red, green, blue)]
+			if (most - least > 60) colored++
+			if (most < 153 || least > most * 0.4) continue
+			const hue = (most === red ? (green - blue) / (most - least) + 6 : most === green ? (blue - red) / (most - least) + 2 : (red - green) / (most - least) + 4) * 2
+			strong[Math.round(hue) % 12]++
 		}
 	}
 	const vivid = colored / glances.length
-	if (!clips.length && vivid < 0.06 && !main.querySelector('[data-rehearsal]')) lead(first, `only ${Math.round(vivid * 100)} % of the picture has color, the rest is pale, gray or black. Is that this subject, or a habit?`)
+	const filmed = clips.some(({ element }) => element.dataset.speed !== '0') // a photo stands still
+	if (!filmed && vivid < 0.06 && !main.querySelector('[data-rehearsal]')) lead(first, `only ${Math.round(vivid * 100)} % of the picture has color, the rest is pale, gray or black. Is that this subject, or a habit?`)
+	const [loud, families] = [strong.reduce((sum, dots) => sum + dots, 0) / glances.length, strong.filter((dots) => dots > glances.length * 0.02).length]
+	if (!filmed && families > 3 && loud > 0.3) lead(first, `${families} strong colors fill ${Math.round(loud * 100)} % of the picture. What does each one say? Drop those that say nothing`)
 	await fetch('@glances', { method: 'POST', body: glances })
 
-	// ---- The join of a loop ----------------------------------------------------------------------------------
+	// ---- The join of a loop
 
 	let closes = false
 	if (main.dataset.loop !== undefined && first === 0 && last === frames) {
 		const small = page(Math.round(width / 4), Math.round(height / 4))
 		const views = []
-		for (const frame of [frames - 2, frames - 1, 0, 1]) views.push((await picture(small, Math.max(0, frame), false)).getImageData(0, 0, small.canvas.width, small.canvas.height).data)
+		for (const frame of [frames - 2, frames - 1, 0, 1]) views.push(await pixels(small, Math.max(0, frame)))
 		const [before, across, after] = [0, 1, 2].map((index) => views[index].reduce((sum, value, dot) => sum + Math.abs(value - views[index + 1][dot]), 0) / views[index].length)
 		closes = across < Math.max(before, after) * 1.6 + 0.6
 		if (!closes) lead(frames - 1, `the loop jumps: from the last frame to the first the picture changes by ${across.toFixed(1)}, and by ${Math.max(before, after).toFixed(1)} between their neighbors`)
 	}
-	return { leads, closes, step: step / fps, texts: [...texts.values()].filter(({ seen }) => seen.length).map(({ seen }) => [seen[0] / fps, (seen.at(-1) + step) / fps]) }
+	for (const [kind, list] of Object.entries(flaws)) {
+		const [worst, ...rest] = list.filter(({ text }) => kind === 'unseen' || !text.unseen).sort((one, two) => one.worth - two.worth)
+		if (worst) lead(worst.frame, `${named(worst.text)}: ${worst.message}${rest.length ? `. The same in ${rest.length} more: ${rest.slice(0, 5).map(({ text }) => quote(text)).join(', ')}${rest.length > 5 ? '…' : ''}` : ''}`)
+	}
+	const read = [...texts.values()].filter(({ seen }) => seen.length)
+	const known = read.map(({ words = '' }) => spelled(words)).join(' ')
+	const solids = [...main.querySelectorAll('[data-solid][data-text]')].map(({ dataset }) => dataset.text)
+	return {
+		leads, closes, step: step / fps,
+		texts: read.map(({ seen }) => [seen[0] / fps, (seen.at(-1) + step) / fps]),
+		painted: read.filter(({ words }) => words !== undefined).length,
+		unread: [...new Set([...painted.all, ...solids].map((words) => words.trim()))].filter((words) => spoken.test(words) && !known.includes(spelled(words))).map((words) => quote({ words })),
+	}
 }

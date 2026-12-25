@@ -5,12 +5,13 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { readBeats } from '../assets/guion.mjs'
 import { compare } from './lib/compare.mjs'
-import { generate, plan } from './lib/gemini.mjs'
-import { audible, probe, Problem, raise, words, wordTimes } from './lib/machine.mjs'
+import { generate, plan, voices } from './lib/gemini.mjs'
+import { audible, probe, Problem, raise, tongue, words, wordTimes } from './lib/machine.mjs'
 import { report } from './lib/report.mjs'
 
 const usage = `usage: node voice.mjs guion.txt|scene.html [recording [--language es] [--words times.json | --save-words times.json] [--brief]]
-       node voice.mjs guion.txt --gemini Kore [--style "calm and close"] [--send]`
+       node voice.mjs --voices
+       node voice.mjs guion.txt --gemini <speaker> [--style "calm and close"] [--send]`
 
 function reading(file) {
 	if (!/\.(txt|html?)$/i.test(file)) raise(usage)
@@ -23,7 +24,7 @@ function reading(file) {
 }
 
 async function review(text, file, { language = 'es', words: supplied, 'save-words': save, brief }) {
-	if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(language)) raise('use a language such as es or en-US')
+	tongue(language)
 	if (save && (supplied || !save.endsWith('.json'))) raise('--save-words needs local transcription and a new .json file')
 	const info = await probe(file)
 	if (!info.sound) raise('the recording has no audio')
@@ -55,9 +56,9 @@ async function review(text, file, { language = 'es', words: supplied, 'save-word
 try {
 	const { values, positionals } = parseArgs({ allowPositionals: true, options: {
 		language: { type: 'string' }, words: { type: 'string' }, 'save-words': { type: 'string' }, brief: { type: 'boolean' },
-		gemini: { type: 'string' }, style: { type: 'string' }, send: { type: 'boolean' }, help: { type: 'boolean' },
+		gemini: { type: 'string' }, style: { type: 'string' }, send: { type: 'boolean' }, voices: { type: 'boolean' }, help: { type: 'boolean' },
 	} })
-	if (values.help) { console.log(usage); process.exit() }
+	if (values.help || values.voices) { console.log(values.help ? usage : voices); process.exit() }
 	const [input, file] = positionals
 	const { gemini, style, send } = values
 	if (!input || positionals.length > 2 || Object.values(values).includes('')) raise(usage)

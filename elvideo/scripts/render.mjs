@@ -1,14 +1,11 @@
 #!/usr/bin/env node
-// elvideo render: turns a scene into a film.
-// Usage: node render.mjs <scene.html> [film.mp4] [--draft] [--from 3] [--to 6]
-//        node render.mjs <scene.html> --play     opens the scene in your browser, with sound, until you stop it
-// Needs Node 22, ffmpeg and a Chromium browser (EL_FFMPEG and EL_BROWSER for unusual places).
-// --draft skips motion blur and halves the size. Exit 0 with a film, 2 without one.
+// elvideo render: turns a scene into a film. --draft skips motion blur and halves the size. --play opens it in your browser, with sound, until you stop it.
+// EL_FFMPEG and EL_BROWSER name tools in unusual places. Exit 0 with a film, 2 without one.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { browser, onExit, Problem, raise, run, tool } from './lib/machine.mjs'
+import { browser, ffmpeg, onExit, Problem, quit, raise, tool } from './lib/machine.mjs'
 import { serve, studio } from './lib/studio.mjs'
 
 const LOUDNESS = -14 // LUFS. Phones play it without turning it down.
@@ -16,11 +13,13 @@ const PEAK = 0.79 // -2 dB, so the peaks AAC adds stay under -1 dBTP
 // At 192k ffmpeg's encoder put a burst of its own beside some low blows, up to 1.8 dB. Without noise substitution, 256k added none in 50 trials.
 const AAC = ['-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-ar', '48000']
 
-const EDGE = 0.001 // Apps repeat a film and compress it again. A sound cut dead at either end becomes a click there, and one millisecond of fade does not.
+const TAGS = ['-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
+const MIX = ['-f', 'f32le', '-ar', '48000', '-ac', '2', '-i'] // the page hands over plain samples
+const EDGE = 0.001 // Apps repeat a film and compress it again, and a sound cut dead at either end becomes a click.
 
-/** Reads the loudness of the mix and answers with the filter that brings it to the target without breaking the peaks. */
+/** The filter that brings this mix to the target without breaking its peaks. */
 async function level(sound, seconds) {
-	const { stderr } = await run(tool('ffmpeg'), ['-hide_banner', '-i', sound, '-af', 'ebur128', '-f', 'null', '-'])
+	const { stderr } = await ffmpeg(['-hide_banner', ...MIX, sound, '-af', 'ebur128', '-f', 'null', '-'])
 	const loudness = Number(stderr.match(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:)/)?.[1] ?? -70)
 	const gain = loudness < -60 ? 0 : Math.min(30, LOUDNESS - loudness)
 	// The limiter looks 2 ms ahead and hands everything over that late, so that much is added at the end and taken from the beginning.
@@ -42,7 +41,7 @@ async function film(scene, target, { draft, from, to }) {
 	if (existsSync(target) && existsSync(scene) && realpathSync(target) === realpathSync(scene)) raise('the output would replace the scene. Choose another name')
 	if ((from ?? 0) < 0) raise('--from cannot be negative')
 	const work = mkdtempSync(join(dirname(target), '.elvideo-film-'))
-	const sound = join(work, 'mix.wav')
+	const sound = join(work, 'mix')
 	const waiting = new Map()
 	let encoder
 	const remove = () => rmSync(work, { recursive: true, force: true, maxRetries: 3 })
@@ -87,11 +86,11 @@ async function film(scene, target, { draft, from, to }) {
 		if (mixed.problems.length) raise(`fix the sound first:\n${mixed.problems.map((note) => `- ${note}`).join('\n')}`)
 
 		const draftFile = join(work, 'film.mp4')
-		const audio = mixed.sound ? ['-ss', String(first / fps), '-i', sound] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']
+		const audio = mixed.sound ? ['-ss', String(first / fps), ...MIX, sound] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']
 		const picture = draft ? ['-vf', 'scale=iw/2:-2', '-preset', 'veryfast', '-crf', '25'] : ['-preset', 'medium', '-crf', '18', '-maxrate', '20M', '-bufsize', '40M']
 		encoder = spawn(tool('ffmpeg'), [
-			'-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'nv12', '-s', `${width}x${height}`, '-r', String(fps), '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-i', 'pipe:0', ...audio,
-			'-map', '0:v', '-map', '1:a', '-c:v', 'libx264', ...picture, '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+			'-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'nv12', '-s', `${width}x${height}`, '-r', String(fps), ...TAGS, '-i', 'pipe:0', ...audio,
+			'-map', '0:v', '-map', '1:a', '-c:v', 'libx264', ...picture, '-pix_fmt', 'yuv420p', '-g', String(fps * 2), ...TAGS,
 			...(mixed.sound ? ['-af', await level(sound, (last - first) / fps)] : []), ...AAC, '-t', String((last - first) / fps), '-movflags', '+faststart', '-y', draftFile,
 		], { stdio: ['pipe', 'ignore', 'pipe'] })
 		let complaint = ''
@@ -125,6 +124,6 @@ try {
 	if (values.play) await play(scene)
 	else await film(scene, resolve(target ?? scene.replace(/\.html?$/, '') + (values.draft ? '-draft.mp4' : '.mp4')), { draft: values.draft, from: time(values.from), to: time(values.to) })
 } catch (error) {
-	console.error(`render: ${error instanceof Problem || error.code?.startsWith('ERR_PARSE_ARGS') ? error.message : error.stack}`)
-	process.exit(2)
+	quit('render', error)
+	process.exit()
 }

@@ -238,7 +238,6 @@ function inflate(field, width, height) {
 	return rise
 }
 
-/** Prepares every solid of the page. draw(time, look, looks) paints them at one moment; looks share the smoothing of the edges. */
 /** The photo, drawing or canvas inside a solid, as a page to print on it. */
 async function printed(canvas) {
 	const found = canvas.querySelector('img, svg, canvas')
@@ -276,18 +275,24 @@ function translate(source) {
 	return { code, asks, prints: /\bprint\s*\(/.test(bare) && !defines('print'), ticks: /\bt\b/.test(bare) }
 }
 
-function compile(gl, code) {
+/** A program that covers the whole canvas and a way to hand it numbers. The camera of the stage uses it too. */
+export function compile(gl, code, who = '') {
 	const program = gl.createProgram()
-	for (const [kind, text] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main() { gl_Position = vec4(vec2(gl_VertexID % 2, gl_VertexID / 2) * 4. - 1., 0, 1); }'], [gl.FRAGMENT_SHADER, code]]) {
+	for (const [kind, text] of [[gl.VERTEX_SHADER, '#version 300 es\nout vec2 uv; void main() { uv = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2.; gl_Position = vec4(uv * 2. - 1., 0, 1); }'], [gl.FRAGMENT_SHADER, code]]) {
 		const shader = gl.createShader(kind)
 		gl.shaderSource(shader, text)
 		gl.compileShader(shader)
-		if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader).trim().split('\n')[0].replace(/^ERROR: \d+:(\d+): /, 'shader line $1: '))
+		if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(who + gl.getShaderInfoLog(shader).trim())
 		gl.attachShader(program, shader)
 	}
 	gl.linkProgram(program)
-	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program).trim())
-	return program
+	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(who + gl.getProgramInfoLog(program).trim())
+	const places = new Map()
+	const set = (name, value) => {
+		if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name))
+		Array.isArray(value) ? gl['uniform' + value.length + 'f'](places.get(name), ...value) : gl.uniform1f(places.get(name), value)
+	}
+	return { program, set }
 }
 
 /** The letters of a canvas as distances, as large as its own CSS font and with their ink in the middle. */
@@ -358,6 +363,7 @@ export function register(name, initialValue, complain) {
 	}
 }
 
+/** Prepares every solid of the page. draw(time, look, looks) paints them at one moment; looks share the smoothing of the edges. */
 export async function build(canvases, { complain, named, home }) {
 	const glass = new OffscreenCanvas(4, 4)
 	const gl = glass.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false })
@@ -390,12 +396,7 @@ export async function build(canvases, { complain, named, home }) {
 			else if (!getComputedStyle(canvas).getPropertyValue('--' + name)) complain(called(canvas) + ': give --' + name + ' a color')
 		}
 		if (prints && !canvas.querySelector('img, svg, canvas')) complain(called(canvas) + ': print() needs an img, svg or canvas inside this canvas')
-		const program = compile(gl, code)
-		const places = new Map()
-		const set = (name, value) => {
-			if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name))
-			Array.isArray(value) ? gl['uniform' + value.length + 'f'](places.get(name), ...value) : gl.uniform1f(places.get(name), value)
-		}
+		const { program, set } = compile(gl, code)
 		gl.useProgram(program)
 		gl.uniform1i(gl.getUniformLocation(program, 'el_dim'), 1)
 		gl.uniform1i(gl.getUniformLocation(program, 'el_print'), 2)
@@ -418,7 +419,7 @@ export async function build(canvases, { complain, named, home }) {
 		try {
 			return [furnish(canvas, pages[index])]
 		} catch (error) {
-			complain(called(canvas) + ': ' + error.message)
+			complain(called(canvas) + ': ' + error.message.split('\n')[0].replace(/^ERROR: \d+:(\d+): /, 'shader line $1: '))
 			return []
 		}
 	})

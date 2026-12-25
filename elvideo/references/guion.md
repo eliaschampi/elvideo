@@ -1,6 +1,6 @@
 # Guion
 
-Run `node scripts/start.mjs guion.txt scene.html` with a UTF-8 file, one beat per line. Add `--voice voz.wav --language es` for narration, `--words times.json` for supplied word times and `--music bed.wav` for a [mix](sound.md). Use `--size 1920x1080 --fps 30` for landscape. Edit the script inside the resulting HTML. The text file is only imported once.
+Run `node scripts/start.mjs guion.txt scene.html` with a UTF-8 file, one beat per line. Add `--voice voz.wav --language es` for narration, `--words times.json` for supplied word times and `--music bed.wav` for a [mix](sound.md). Use `--size 1920x1080 --fps 30` for landscape. From then on edit the script inside the HTML.
 
 ```text
 moves     | This mug survived *three* moves | boxes land on the table
@@ -17,7 +17,7 @@ The starter is a gray rehearsal: the words of each beat and, in a box, its note.
 
 - **With a voice,** `<audio data-voice src="voice.wav">` sets every time, in the language of `<html lang>`. A beat starts on its first word and lasts until the next one. Beats without words take the pause, or follow the voice at the end. Seconds in the guion do not move the voice. Where nothing transcribes, use `data-words="words.json"` with `[[0.2,0.5,"Hola"],…]` in seconds.
 - **Without one,** a beat lasts its seconds, or what a calm reader needs.
-- Large mismatches stop the render. Listen at reported doubts about words, retakes or durations. `takes.mjs voice.wav --from 0 --to 9` prints the second of every word.
+- Large mismatches stop the render. Listen where it reports a doubt. `takes.mjs voice.wav --from 0 --to 9` prints the second of every word.
 
 ## What follows it
 
@@ -36,10 +36,10 @@ Check the action with `look.mjs scene.html --at 0,cat,cat.pushed+.1`. Names foll
 
 ```html
 <style>
-main { background: #6a1fe0; color: #fff3d6; font: 900 130px/1.05 Rockwell, serif }
+main { background: #1f6b55; color: #f3ead8; font: 900 130px/1.05 Rockwell, serif }
 h1 { position: absolute; left: 80px; right: 80px; top: 300px }
-.key { color: #ffd21f }
-#cup { position: absolute; left: 380px; top: 1000px; width: 320px; height: 340px; background: #ff7a1a; border-radius: 20px 20px 70px 70px; transform-origin: 0 100% }
+.key { color: #e8b84a }
+#cup { position: absolute; left: 380px; top: 1000px; width: 320px; height: 340px; background: #e8b84a; border-radius: 20px 20px 70px 70px; transform-origin: 0 100% }
 </style>
 <main data-size="1080x1920" data-fps="30">
 	<script type="text/guion">

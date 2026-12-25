@@ -1,5 +1,4 @@
 // What this computer already has: ffmpeg, a Chromium browser and, on a Mac, Apple's own ears and eyes.
-// Every script finds its tools here, so none of them asks for an install before looking.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
@@ -44,6 +43,8 @@ export function tool(name) {
 	return found.get(name) ?? raise(`no ${name} found. Install ffmpeg (brew install ffmpeg) or LosslessCut, or set EL_FFMPEG`)
 }
 
+export const ffmpeg = (args) => run(tool('ffmpeg'), args)
+
 /** The chip decodes camera footage ten times faster than the processor. */
 export const DECODE = process.platform === 'darwin' ? ['-hwaccel', 'videotoolbox'] : []
 
@@ -51,6 +52,12 @@ export const browser = () => find([process.env.EL_BROWSER, ...BROWSERS])
 
 export function raise(message) {
 	throw new Problem(message)
+}
+
+/** Ends a command: one line for what was expected to fail, the whole trace for the rest. */
+export function quit(name, error) {
+	console.error(`${name}: ${error instanceof Problem || error.code?.startsWith('ERR_PARSE_ARGS') ? error.message : error.stack}`)
+	process.exitCode = 2
 }
 
 function stopGroup(child) {
@@ -130,13 +137,13 @@ export async function each(items, width, work) {
 	return answers
 }
 
-// ---- Things worth keeping between runs -------------------------------------------------------------
+// ---- Things worth keeping between runs
 
 const CACHE = process.env.EL_CACHE ?? join(process.platform === 'darwin' ? join(homedir(), 'Library/Caches') : (process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache')), 'elvideo')
 
 export const digest = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 20)
 
-/** A file by content as far as the clock can tell: the same path, size and date is the same recording. */
+/** The same path, size and date is the same recording. */
 export function identity(file) {
 	const { size, mtimeMs } = statSync(file)
 	return digest(resolve(file), size, mtimeMs)
@@ -157,6 +164,12 @@ export async function once(kind, key, fill) {
 	return pending
 }
 
+/** An answer that is asked for once: the files it left in its folder, and itself. */
+export async function kept(kind, key, ask) {
+	const folder = await once(kind, key, async (draft) => writeFileSync(join(draft, `${kind}.json`), JSON.stringify(await ask(draft))))
+	return { folder, answer: JSON.parse(readFileSync(join(folder, `${kind}.json`), 'utf8')) }
+}
+
 async function build(folder, fill) {
 	const draft = mkdtempSync(`${folder}-`)
 	const release = onExit(() => rmSync(draft, { recursive: true, force: true }))
@@ -173,7 +186,7 @@ async function build(folder, fill) {
 	return folder
 }
 
-/** Extracted frames are large and quick to make again. Keeps the last 8 GB used and nothing untouched for three days. Another film may be using what is less than an hour old. */
+/** Extracted frames are large and quick to make again. Keeps the last 8 GB used, for three days. What is less than an hour old may be in use. */
 export function tidy() {
 	const folder = join(CACHE, 'frames')
 	if (!existsSync(folder)) return
@@ -191,7 +204,7 @@ export function tidy() {
 	}
 }
 
-// ---- What a recording is ---------------------------------------------------------------------------
+// ---- What a recording is
 
 /** Size as people see it, frame rate, length and whether it has sound. Cover art and data tracks do not count. */
 export async function probe(file) {
@@ -215,7 +228,16 @@ export async function probe(file) {
 	}
 }
 
-// ---- Apple's ears and eyes -------------------------------------------------------------------------
+/** A small copy to watch or hear. Some agents send every file they opened again at each step, so a whole film costs them minutes. */
+export async function light(file, target) {
+	const { width, height } = await probe(file)
+	const picture = ['-vf', `scale=${width > height ? 640 : 360}:-2,fps=15`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '32k']
+	await ffmpeg(['-v', 'error', '-i', file, ...(width ? picture : ['-vn']), '-ac', '1', '-ar', '16000', '-y', target])
+	const [small, whole] = [target, file].map((path) => `${(statSync(path).size / 1e6).toFixed(1)} MB`)
+	return `Light copy to ${width ? 'watch and hear' : 'hear'}: ${target} (${small} instead of ${whole})`
+}
+
+// ---- Apple's ears and eyes
 
 /** Runs senses.swift, compiled once per version. Null where the system does not offer it, so callers say what is missing. */
 export async function senses(args) {
@@ -226,15 +248,18 @@ export async function senses(args) {
 	return JSON.parse(stdout)
 }
 
+/** Raw samples as numbers. */
+export const floats = (bytes) => new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
+
 /** The sound of a file as one channel of samples from -1 to 1, 16,000 a second. */
 export async function listen(file, ...filters) {
-	const { stdout } = await run(tool('ffmpeg'), ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '16000', ...filters, '-f', 'f32le', 'pipe:1'])
-	return new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + stdout.length))
+	const { stdout } = await ffmpeg(['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '16000', ...filters, '-f', 'f32le', 'pipe:1'])
+	return floats(stdout)
 }
 
 // A supplied transcript can match perfectly while its track contains only zeros.
 export async function audible(file) {
-	const { stderr } = await run(tool('ffmpeg'), ['-hide_banner', '-nostats', '-xerror', '-i', file, '-map', '0:a:0', '-af', 'astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'])
+	const { stderr } = await ffmpeg(['-hide_banner', '-nostats', '-xerror', '-i', file, '-map', '0:a:0', '-af', 'astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'])
 	const peak = stderr.match(/Peak level dB: (-?[\d.]+|-inf)(?![\s\S]*Peak level dB:)/)?.[1]
 	if (!peak) raise('could not measure the recording')
 	return peak !== '-inf'
@@ -257,32 +282,31 @@ export function wordTimes(file, seconds = Infinity) {
 	return list
 }
 
-/** Every spoken word of a recording as [start, end, word, confidence]. Kept, so a second question costs nothing. */
+export const tongue = (code) => (/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(code) ? code : raise('use a language such as es or en-US'))
+
+/** Every spoken word of a recording as [start, end, word, confidence]. */
 export async function words(file, language) {
-	const folder = await once('words', digest('v3', identity(file), language), async (draft) => {
+	const { answer } = await kept('words', digest('v3', identity(file), language), async (draft) => {
 		const sound = join(draft, 'sound.wav')
-		await run(tool('ffmpeg'), ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-y', sound])
+		await ffmpeg(['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-y', sound])
 		const heard = (await senses(['words', sound, language])) ?? raise('no transcriber on this system. Put the words of each recording in a JSON file and use data-words')
 		rmSync(sound)
-		writeFileSync(join(draft, 'words.json'), JSON.stringify(heard.length ? settle(heard, pauses(await listen(file), 16000)) : heard))
+		return heard.length ? settle(heard, pauses(await listen(file), 16000)) : heard
 	})
-	return JSON.parse(readFileSync(join(folder, 'words.json'), 'utf8'))
+	return answer
 }
 
 /** The faces at each of these seconds as [[second, [[x, y, width, height], …]], …], in fractions of the picture. Null without a Mac. */
-export async function faces(file, seconds) {
-	const folder = await once('faces', digest(identity(file), seconds), async (draft) => writeFileSync(join(draft, 'faces.json'), JSON.stringify(await senses(['faces', file, seconds.join(',')]))))
-	return JSON.parse(readFileSync(join(folder, 'faces.json'), 'utf8'))
-}
+export const faces = async (file, seconds) => (await kept('faces', digest(identity(file), seconds), () => senses(['faces', file, seconds.join(',')]))).answer
 
-// ---- The browser -----------------------------------------------------------------------------------
+// ---- The browser
 
 const FLAGS = [
 	'--headless=new', '--remote-debugging-pipe', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--hide-scrollbars',
 	'--force-color-profile=srgb', '--disable-lcd-text', '--autoplay-policy=no-user-gesture-required',
 	// Lets a canvas photograph the page. Newer browsers do it without being asked.
 	'--enable-blink-features=CanvasDrawElement',
-	// The page paints as fast as the machine allows instead of waiting for a screen that is not there.
+	// The page paints as fast as it can instead of waiting for a screen that is not there.
 	'--disable-frame-rate-limit', '--disable-gpu-vsync',
 	// A picture that is still being decoded is waited for instead of left out of the frame.
 	'--disable-checker-imaging',
@@ -292,7 +316,7 @@ const FLAGS = [
  * Opens a page in a new headless browser with an empty profile.
  * Commands travel over a pipe. The browser closes when the pipe does, so it cannot outlive this script, even one that was killed.
  */
-export async function openPage(address, { width, height, onMessage = () => {}, timeoutMs = 20_000 }) {
+export async function openPage(address, { width, height, first, onMessage = () => {}, timeoutMs = 20_000 }) {
 	// A standalone shell has no Dock icon. Keep the regular browser for interactive --play.
 	const shell = process.platform === 'darwin' && join(CACHE, `chrome-headless-shell-mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}`, 'chrome-headless-shell')
 	const program = find([process.env.EL_BROWSER, shell, 'chrome-headless-shell']) ?? browser() ?? raise('no Chromium browser found. Install one or set EL_BROWSER')
@@ -372,6 +396,7 @@ export async function openPage(address, { width, height, onMessage = () => {}, t
 			if (method === 'Log.entryAdded' && params.entry.level === 'error' && params.entry.source === 'network') onMessage(`${params.entry.text} ${params.entry.url ?? ''}`)
 		})
 		for (const domain of ['Page', 'Runtime', 'Log']) await tell(`${domain}.enable`)
+		if (first) await tell('Page.addScriptToEvaluateOnNewDocument', { source: first })
 		await tell('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
 		const loaded = new Promise((done) => (arrived = done))
 		const { errorText } = await tell('Page.navigate', { url: address })

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { run, tool } from '../elvideo/scripts/lib/machine.mjs'
 import { film, folder, loudness, onsets, record, scene, skill, strength } from './kit.mjs'
 
 const close = (actual, expected, room, message) => assert.ok(Math.abs(actual - expected) <= room, `${message}: ${actual.toFixed(1)}, expected ${expected} within ${room}`)
@@ -61,6 +62,19 @@ test('music goes down while somebody speaks and comes back', async () => {
 	const [before, during, after] = await Promise.all([[0.3, 1.5], [2.5, 3.8], [5.2, 5.9]].map(([from, to]) => strength(target, from, to, 2000)))
 	close(before - during, 12, 3, 'how far the music goes down')
 	close(before - after, 0, 1.5, 'and how it comes back')
+})
+
+test('one sound is placed, tuned and sent to a side from the page, so no film needs a mixer of its own', async () => {
+	await shot('note.mp4', 3, '.3*sin(2*PI*440*t)')
+	const target = await film(scene('placed', page('<section data-for="4"></section><audio src="note.mp4" data-at="1" data-in="0" data-for="2" data-duck="0" data-pan="-1" data-tune="12" data-volume=".5"></audio>')), '--draft')
+	const [start] = await onsets(target)
+	close(start, 1, 0.03, 'where it starts')
+	close(await strength(target, 1.2, 2.8, 880) - await strength(target, 1.2, 2.8, 440), 40, 25, 'an octave up')
+	assert.ok(await strength(target, 1.2, 2.8) - await strength(target, 3.2, 3.8) > 20, 'it ends on time')
+	const { stdout } = await run(tool('ffmpeg'), ['-v', 'error', '-i', target, '-ac', '2', '-f', 'f32le', 'pipe:1'])
+	const samples = new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + stdout.length))
+	const [left, right] = [0, 1].map((side) => samples.reduce((most, value, index) => (index % 2 === side ? Math.max(most, Math.abs(value)) : most), 0))
+	assert.ok(left > right * 20, `left ${left}, right ${right}`)
 })
 
 test('a video supplies narration and a separate bed follows the same mix through the starter', async () => {

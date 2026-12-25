@@ -1,9 +1,9 @@
 # Matter
 
-A `<canvas data-solid>` is a thing with light on it. You write its shape and what it is made of. The stage brings the window, soft shadows, reflections, light through ice and the color of the page bouncing back.
+A `<canvas data-solid>` is a thing with light on it. You write its shape and matter. The stage brings the window, soft shadows, reflections, light through ice and the color of the page bouncing back.
 
 ```html
-<style>main { background: #0fd3c0 } #pop { --wall: .7 }</style>
+<style>main { background: #5fbfc4 } #pop { --wall: .7 }</style>
 <main data-size="1080x1920" data-fps="30" data-seconds="2">
 	<canvas data-solid id="pop"><script type="x-shader/solid">
 	uniform float turn, bite;
@@ -15,8 +15,8 @@ A `<canvas data-solid>` is a thing with light on it. You write its shape and wha
 		return opU(vec2(ice, 1), vec2(stick, 2));
 	}
 	Matter matter(float id, vec3 p, vec3 n) { // no ?: between matters, WebGL refuses it
-		if (id < 1.5) return jelly(hex(0xff1f4b));
-		return matte(hex(0xf2b566));
+		if (id < 1.5) return jelly(hex(0xb3283f));
+		return matte(hex(0xd8a468));
 	}
 	</script></canvas>
 	<script>
@@ -32,8 +32,8 @@ A `<canvas data-solid>` is a thing with light on it. You write its shape and wha
 - The canvas is 2 units tall with 0 in the middle, y up and z toward you. It fills its parent unless CSS says otherwise. Words go in front or behind by their order in the page.
 - `uniform float turn` reads `--turn`, from `stage.move` or a CSS animation. `uniform vec3 skin` reads the color in `--skin`. `t` counts seconds in its section. `x y scale rotate opacity` move the canvas itself, so name a uniform `px`, `big`.
 - Things that touch or shade each other go in one `map`: canvases do not see each other.
-- The usual names are there: `sdSphere sdBox sdRoundBox sdEllipsoid sdTorus sdCapsule smin smax opU rot hash noise fbm`. Also `sdCylinder(p, radius, half)` and `sdCone(p, low, high, half)` along y, and `hex(0xff1f4b)`.
-- **Letters.** `data-text="Hola"` on the canvas, in its own CSS `font`. `sdPuff(p, 1.)` inflates them like balloons, `sdText(p, .1, .02)` cuts them from a block with depth and a round edge. `look.mjs` cannot read them: check them in the sheet and give the canvas an `aria-label`.
+- The usual names are there: `sdSphere sdBox sdRoundBox sdEllipsoid sdTorus sdCapsule smin smax opU rot hash noise fbm`. Also `sdCylinder(p, radius, half)` and `sdCone(p, low, high, half)` along y, and `hex(0xb3283f)`.
+- **Letters.** `data-text="Hola"` on the canvas, in its own CSS `font`. `sdPuff(p, 1.)` inflates them like balloons, `sdText(p, .1, .02)` cuts them from a block with depth and a round edge. Check them in the sheet and give the canvas an `aria-label`.
 - **Printed on it.** In `matter`, `word(p.xy) < 0.` is the ink of those letters. An `<img>`, `<svg viewBox>` or `<canvas>` put inside the solid is a label: `vec4 label = print(p.xy, .6)`, .6 wide, then `mix(cloth, label.rgb, label.a)`. The canvas is read at every moment: a face that blinks, a phone that plays its app. Around a can, `print(vec2(atan(p.x, p.z) * radius, p.y), .8)`. Repeat in `matter` the turns made in `map`, so the print travels with the thing.
 
 | Matter | For |
@@ -52,16 +52,16 @@ Change one with `Matter m = gloss(c); m.rough = .1; m.clear = .5; m.glow = c * .
 | `--light-side: -38` `--light-high: 48` | Degrees. Left is negative, 180 is behind: ice and wax glow |
 | `--light-soft: .35` `--light: #fff3e2` | From 0, hard sun, to 1, a cloudy day. Its color |
 | `--wall: .5` `--ground: -.8` | A wall that far behind, or a floor at that height, takes the shadow over your page |
-| `--room: #0fd3c0` `--lens: 30` | The color all around, by default the closest background. Degrees of view: 15 flattens, 60 bulges |
+| `--room: #5fbfc4` `--lens: 30` | The color all around, by default the closest background. Degrees of view: 15 flattens, 60 bulges |
 
 These names are taken, and all of them move with `stage.move`. Turn a thing 20 to 40 degrees so the light slides over it. Break large flat faces with a bevel, a drip, `fbm` in the color or the radius. Ten seconds of film take one to two minutes. `--draft` takes a fifth. Loops and `noise` in `map` cost the most: skip them while a plain box around them is far.
 
 ## Things that fall, pile up and swing
 
-`stage.simulate(start, step)` runs physics that can be rewound. `step` changes the state by `dt` seconds. Ask for any second. For ropes, cloth and piles, keep each point's last place and correct the distances a few times in every step.
+`stage.simulate(start, step)` runs physics that can be rewound: `step` changes the state by `dt` seconds. For ropes, cloth and piles, keep each point's last place and correct the distances a few times in every step.
 
 ```html
-<style>main { background: #2130e8 }</style>
+<style>main { background: #1d3f6e }</style>
 <main data-size="1080x1920" data-fps="30" data-seconds="2">
 	<canvas id="view" width="1080" height="1920"></canvas>
 	<script>
@@ -75,7 +75,7 @@ These names are taken, and all of them move with `stage.move`. Turn a thing 20 t
 	})
 	stage.on((t) => {
 		pen.clearRect(0, 0, 1080, 1920)
-		pen.fillStyle = '#ffd60a'
+		pen.fillStyle = '#efe6d2'
 		for (const { x, y } of drops(t)) { pen.beginPath(); pen.arc(x, y, 62, 0, 7); pen.fill() }
 	})
 	</script>
