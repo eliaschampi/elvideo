@@ -67,7 +67,7 @@ main { background: #c8452d; color: #f3ead8; font: 900 330px/1 "Avenir Next Conde
 h1 { position: absolute; left: 60px; top: 560px; filter: url(#worn) }
 </style>
 <main data-size="1080x1920" data-fps="30" data-grain=".05">
-	<section data-for="2"><h1>TAKEN</h1></section>
+	<section data-for="2"><h1>PAID</h1></section>
 	<svg width="0" height="0"><filter id="worn">
 		<feTurbulence type="fractalNoise" baseFrequency=".19" numOctaves="3" seed="4" result="grit"/>
 		<feDisplacementMap in="SourceGraphic" scale="10" result="edge"/>
