@@ -6,7 +6,7 @@ In a recut, keep approved shots, pacing and identity, and start with the stronge
 
 Find one detail another subject could never give you. A tailor has the gap between two chalk marks. A voice note has the breath before someone says yes. Then name what anyone would make, and leave it to them.
 
-Offer at most three ideas, one line each: what happens, what changes, what remains, who would send it to whom. Between two ideas change the action or who sees it. A palette swap is the same idea.
+Offer at most three ideas, one line each: what happens, what changes, what remains, who would send it to whom. Between ideas change the action or who sees it. A palette swap is the same idea.
 
 | Given | One idea | Another |
 | --- | --- | --- |
@@ -14,11 +14,11 @@ Offer at most three ideas, one line each: what happens, what changes, what remai
 | An app that splits the bill | Each diner drags their order off the paper. Only the shared dish stays | The total is a weight. Every friend who lifts a corner makes it lighter |
 | Why a wheel rolls | A chalk dot stops against the road and races over the top | Look from the hub. The road runs backward |
 
-Judge an action by what it changes, not by its force. A glass that shatters is noise if nobody needed it. One that stops at the edge of the table can hold a room. Recommend the idea a stranger can follow on mute and the material can support. The cards from `start.mjs` only help to tell ideas apart.
+Judge an action by what it changes, not by its force. A glass that shatters is noise if nobody needed it. One that stops at the edge of the table can hold a room. Recommend the idea a stranger can follow on mute and the material can support. The cards from `start.mjs` only tell ideas apart.
 
 ## Three stills before any movement
 
-Draw the chosen idea as three finished pictures: opening, turn and payoff. Begin with the payoff: the others lead to it. Without a story, in a mood or a craft, they are the first touch, the fullest moment and the rest. Name their beats in the [guion](guion.md). For `stitch` and `end`, run `look.mjs scene.html --at 0,stitch,end`, show the sheet and wait for a yes: a still is cheap to change. If nobody can answer, choose, say why and go on.
+Draw the chosen idea as three finished pictures: opening, turn and payoff. Begin with the payoff: the others lead to it. In a mood or a craft they are the first touch, the fullest moment and the rest. Name their beats in the [guion](guion.md). For `stitch` and `end`, run `look.mjs scene.html --at 0,stitch,end`, show the sheet and wait for a yes: a still is cheap to change. If nobody can answer, choose and say why.
 
 Swap the subject for another. If the stills still work, go back to the detail.
 
@@ -32,14 +32,14 @@ Swap the subject for another. If the stills still work, go back to the detail.
 | Things enter and stay | They arrive, do something, and something else gives way |
 | Color, glow and sound to decorate | Each says something. In a scam, green is the victim, violet the thief, red the danger |
 
-No number of colors, lights or sounds is right. What has no job goes. A look chosen before the idea is the one everybody has.
+No number of colors, lights or sounds is right. If two do the same job, drop one. If one does none, drop it. A look chosen before the idea is the one everybody has.
 
 ## Stage the change
 
 Keep a short direction note in the scene.
 
 - **First frame.** A visible question, with the tension already in it: a loose stitch, the mistake a tutorial will fix. A quiet opening can make a tiny movement count.
-- **Turn.** The instant the meaning, or the feeling, changes: on a word, a gesture, a cut in the music or a gap. Let the eye arrive before the impact. What is touched responds. Look at its middle too: a dial that is right at both ends can show two pointers halfway.
+- **Turn.** The instant the meaning changes, on a word, a gesture, a cut in the music or a gap. Let the eye arrive before the impact. What is touched responds. Look at its middle too: a dial that is right at both ends can show two pointers halfway.
 - **Matter and light.** What it is made of, where the light comes from and what it does when something hits it. "Ice cream" guides nobody. "A matte scoop that sweats and drips shiny" does. Flat is a matter too: there the outline, the scale and the rhythm do the work of the light. [Matter](matter.md), [Motion](motion.md)
 - **Last frame.** Something a viewer could point to afterward, made of what was already there: the dots of a clock become the star of a tree. A repair leaves a ridge. A demo leaves its result. A joke needs the beat after the reveal, and a price holds until a phone can read it.
 
@@ -56,6 +56,6 @@ Back in a known place, match framing, scale and light, and change one thing: now
 
 ## A minute or more
 
-One thing holds it until the last beat: a question each part answers a little, a gesture that returns changed, or a map, a shelf or a bill that fills up in plain sight. Importance decides how long a part lasts. Equal parts are slides again.
+One question stays open until the last beat. Each part answers a piece of it and opens the next. In a mood, a gesture returns changed. Something fills up in plain sight: a map, a shelf, a bill. Importance decides how long a part lasts. Equal parts are slides again.
 
 A series keeps the world and changes the question. For another language copy the scene and replace the guion, the voice, `<html lang>` and the lettering on things. Beat names survive. Rename the anchors that name a word.
