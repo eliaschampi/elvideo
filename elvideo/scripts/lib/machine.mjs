@@ -186,7 +186,7 @@ async function build(folder, fill) {
 	return folder
 }
 
-/** Extracted frames are large and quick to make again. Keeps the last 8 GB used, for three days. What is less than an hour old may be in use. */
+/** Extracted frames are quick to make again. Keeps the last 8 GB, for three days. Under an hour old may be in use. */
 export function tidy() {
 	const folder = join(CACHE, 'frames')
 	if (!existsSync(folder)) return
@@ -206,7 +206,7 @@ export function tidy() {
 
 // ---- What a recording is
 
-/** Size as people see it, frame rate, length and whether it has sound. Cover art and data tracks do not count. */
+/** Size as people see it, frame rate, length and sound. Cover art and data tracks do not count. */
 export async function probe(file) {
 	if (!existsSync(file)) raise(`no file ${file}`)
 	const { stdout } = await run(tool('ffprobe'), ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file])
@@ -216,11 +216,12 @@ export async function probe(file) {
 	const turned = picture && Math.abs(picture.side_data_list?.find((data) => data.rotation !== undefined)?.rotation ?? 0) % 180 === 90
 	return {
 		seconds: Number(format.duration) || 0,
+		shown: Number(picture?.duration ?? format.duration), // sound can outlast the picture
 		width: (turned ? picture.height : picture?.width) ?? 0,
 		height: (turned ? picture.width : picture?.height) ?? 0,
 		rate: bottom ? top / bottom : 0,
 		hdr: /arib-std-b67|smpte2084/.test(picture?.color_transfer ?? ''),
-		// How the file codes its colors. Small recordings without a label are old ones, and those use BT.601.
+		// Small recordings without a color label are old ones, and those use BT.601.
 		matrix: /^(bt709|smpte170m|bt470bg)$/.test(picture?.color_space) ? picture.color_space : picture?.width * picture?.height < 900_000 ? 'smpte170m' : 'bt709',
 		range: picture?.color_range === 'pc' ? 'pc' : 'tv',
 		codec: picture && `${picture.codec_name} ${picture.pix_fmt}`,
@@ -228,7 +229,7 @@ export async function probe(file) {
 	}
 }
 
-/** A small copy to watch or hear. Some agents send every file they opened again at each step, so a whole film costs them minutes. */
+/** A small copy to watch. Some agents send every opened file again at each step, and a whole film costs minutes. */
 export async function light(file, target) {
 	const { width, height } = await probe(file)
 	const picture = ['-vf', `scale=${width > height ? 640 : 360}:-2,fps=15`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '32k']
@@ -239,7 +240,7 @@ export async function light(file, target) {
 
 // ---- Apple's ears and eyes
 
-/** Runs senses.swift, compiled once per version. Null where the system does not offer it, so callers say what is missing. */
+/** Runs senses.swift, compiled once per version. Null where the system does not offer it. */
 export async function senses(args) {
 	if (process.platform !== 'darwin' || !runs('/usr/bin/swiftc')) return null
 	const source = join(HERE, 'senses.swift')
@@ -248,7 +249,6 @@ export async function senses(args) {
 	return JSON.parse(stdout)
 }
 
-/** Raw samples as numbers. */
 export const floats = (bytes) => new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
 
 /** The sound of a file as one channel of samples from -1 to 1, 16,000 a second. */
@@ -265,7 +265,7 @@ export async function audible(file) {
 	return peak !== '-inf'
 }
 
-/** Imported times are shared by the voice check and the scene. */
+/** Shared by the voice check and the scene. */
 export function wordTimes(file, seconds = Infinity) {
 	const expected = 'expected word times in order as [[start, end, "word"], ...] in seconds'
 	const info = statSync(file, { throwIfNoEntry: false })
@@ -304,11 +304,11 @@ export const faces = async (file, seconds) => (await kept('faces', digest(identi
 const FLAGS = [
 	'--headless=new', '--remote-debugging-pipe', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--hide-scrollbars',
 	'--force-color-profile=srgb', '--disable-lcd-text', '--autoplay-policy=no-user-gesture-required',
-	// Lets a canvas photograph the page. Newer browsers do it without being asked.
+	// Lets a canvas photograph the page. Newer browsers need no flag.
 	'--enable-blink-features=CanvasDrawElement',
-	// The page paints as fast as it can instead of waiting for a screen that is not there.
+	// Paint without waiting for a screen that is not there.
 	'--disable-frame-rate-limit', '--disable-gpu-vsync',
-	// A picture that is still being decoded is waited for instead of left out of the frame.
+	// Wait for a picture that is still being decoded.
 	'--disable-checker-imaging',
 ]
 
@@ -321,7 +321,7 @@ export async function openPage(address, { width, height, first, onMessage = () =
 	const shell = process.platform === 'darwin' && join(CACHE, `chrome-headless-shell-mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}`, 'chrome-headless-shell')
 	const program = find([process.env.EL_BROWSER, shell, 'chrome-headless-shell']) ?? browser() ?? raise('no Chromium browser found. Install one or set EL_BROWSER')
 	const profile = mkdtempSync(join(tmpdir(), 'elvideo-'))
-	// Helium disturbs the pixels a page reads back, to hide the visitor. A film has to come out as it was drawn.
+	// Helium disturbs the pixels a page reads back. A film has to come out as drawn.
 	mkdirSync(join(profile, 'Default'))
 	writeFileSync(join(profile, 'Default/Preferences'), JSON.stringify({ helium: { noise: { enabled: false } } }))
 	const flags = [...FLAGS, `--user-data-dir=${profile}`]
@@ -373,7 +373,7 @@ export async function openPage(address, { width, height, first, onMessage = () =
 		commands.write(`${JSON.stringify({ id, method, params, sessionId })}\0`)
 	})
 	const close = async () => {
-		// The launcher can be a shell script, so a browser that ignores the pipe is ended with its whole group.
+		// The launcher can be a shell script, so end its whole group if it ignores the pipe.
 		const force = setTimeout(() => stopGroup(child), 4000)
 		commands.end()
 		await ended
@@ -382,7 +382,7 @@ export async function openPage(address, { width, height, first, onMessage = () =
 	}
 
 	try {
-		// Some browsers bundle a content blocker that holds requests while it starts and then reloads the page. It is closed as it appears.
+		// Some browsers bundle a content blocker that holds requests and reloads the page. It is closed as it appears.
 		listeners.add(({ method, params }) => method === 'Target.attachedToTarget' && params.targetInfo.url.startsWith('chrome-extension:') && send('Target.closeTarget', { targetId: params.targetInfo.targetId }).catch(() => {}))
 		await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: 'background_page' }, { type: 'service_worker' }, { exclude: true }] })
 		const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
@@ -411,7 +411,6 @@ export async function openPage(address, { width, height, first, onMessage = () =
 			if (exceptionDetails) raise((exceptionDetails.exception?.description ?? exceptionDetails.text).split('\n')[0].replace(/^Error: /, ''))
 			return result.value
 		}
-		/** Photographs the whole page as a JPEG. */
 		const photograph = async () => {
 			const [wide, high] = await evaluate('[document.body.scrollWidth, Math.ceil(document.body.getBoundingClientRect().height)]')
 			const { data } = await tell('Page.captureScreenshot', { format: 'jpeg', quality: 84, captureBeyondViewport: true, clip: { x: 0, y: 0, width: wide, height: high, scale: 1 } })

@@ -1,4 +1,4 @@
-// elvideo solid: matter with light on it. A scene writes what a thing is; the room, its window and its shadows are here.
+// elvideo solid: matter with light on it. A scene writes the thing; the room and its shadows are here.
 // stage.js loads this file when the page has a <canvas data-solid>. How to use it: references/matter.md.
 
 // Names every shader writer already knows. One that the scene defines itself is left out.
@@ -21,9 +21,9 @@ const KIT = {
 	opU: 'vec2 opU(vec2 a, vec2 b) { return a.x < b.x ? a : b; }',
 	word: 'float word(vec2 p) { return el_word(p); }',
 	sdText: 'float sdText(vec3 p, float depth, float r) { vec2 w = vec2(el_word(p.xy) + r, abs(p.z) - depth + r); return min(max(w.x, w.y), 0.) + length(max(w, 0.)) - r; }',
-	// The second channel is the square of how high a balloon of this outline rises, so its slope is smooth up to the edge.
+	// The second channel is the square of the balloon's height, so its slope is smooth up to the edge.
 	sdPuff: 'float sdPuff(vec3 p, float fat) { float d = el_word(p.xy), z = abs(p.z), top = fat * el_top, away = smoothstep(top, 3. * top, z); if (d > 0.) return (length(vec2(d, z)) - top * away) * .9; vec2 e = vec2(.003, 0); float k = fat * fat; vec2 g = k * vec2(el_letters(p.xy + e).g - el_letters(p.xy - e).g, el_letters(p.xy + e.yx).g - el_letters(p.xy - e.yx).g) / (2. * e.x); float near = (z * z - k * el_letters(p.xy).g) / max(length(vec3(g, 2. * z)), .03) * .8; return z > top ? max(near, (z - top) * away * .9) : near; }',
-	// What is inside the canvas, as a label that wide with its middle at 0. Its texels are picked as large as the pixels.
+	// What is inside the canvas, as a label that wide with its middle at 0.
 	print: 'vec4 print(vec2 p, float wide) { vec2 q = p / vec2(wide, -wide * el_page.y) + .5; if (el_page.y == 0. || any(greaterThan(abs(q - .5), vec2(.5)))) return vec4(0); vec4 c = textureLod(el_print, q, max(0., log2(2. * el_page.x / (wide * size.y)))); return vec4(el_light(c.rgb / max(c.a, 1e-4)), c.a); }',
 	matte: 'Matter matte(vec3 c) { return Matter(c, .95, 0., 0., 0., vec3(0)); }',
 	satin: 'Matter satin(vec3 c) { return Matter(c, .5, 0., .3, 0., vec3(0)); }',
@@ -74,7 +74,7 @@ float el_corner(vec3 p, vec3 n) {
 	for (int i = 0; i < 3; i++) { float h = .05 * (float(i) + .35 + turn); dark += (h - el_map(p + n * h).x) * share; share *= .6; }
 	return clamp(1. - 1.9 * dark, 0., 1.);
 }
-/** Light from a lamp with a size: three rays to different parts of it, others in each pixel and each look. */
+/** Light from a lamp with a size: three rays to parts of it that differ by pixel and look. */
 float el_sun(vec3 p, vec3 n) {
 	vec3 x = normalize(cross(vec3(0, 1, .001), el_key)), y = cross(el_key, x);
 	float turn = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.0671106, .0058372)))) + el_look * .61803, sum = 0.;
@@ -92,7 +92,7 @@ float el_inside(vec3 o, vec3 d) {
 	for (int i = 0; i < 12; i++) { float h = -el_map(o + d * s).x; if (h < .002) { s += h; break; } s += max(h, .03); } // the last step comes back to the skin
 	return s;
 }
-/** What a surface reflects: the color of the page all around, a window on the side of the light and a strip behind. */
+/** What a surface reflects: the color of the page, a window beside the light and a strip behind. */
 vec3 el_room(vec3 d, float rough) {
 	vec3 c = world * mix(.05, .6, smoothstep(-.5, .9, d.y)) + .03;
 	vec3 x = normalize(cross(vec3(0, 1, .001), el_key)), y = cross(el_key, x);
@@ -214,13 +214,13 @@ function outline({ data, width, height }) {
 	const cover = Float64Array.from({ length: width * height }, (_, index) => data[index * 4 + 3] / 255)
 	const outside = sweep(cover.map((value) => (value >= 1 ? 0 : value <= 0 ? FAR : Math.max(0, 0.5 - value) ** 2)))
 	const inside = sweep(cover.map((value) => (value <= 0 ? 0 : value >= 1 ? FAR : Math.max(0, value - 0.5) ** 2)))
-	// Two light passes take away the steps of the pixels, which a slanted light would show on the sides of the letters.
+	// Two light passes remove the pixel steps a slanted light would show on the letters.
 	let field = Float32Array.from(outside, (value, index) => Math.sqrt(value) - Math.sqrt(inside[index]))
 	for (const stride of [1, width, 1, width]) field = field.map((value, index) => (value * 2 + (field[index - stride] ?? value) + (field[index + stride] ?? value)) / 4)
 	return field
 }
 
-/** The square of how high a balloon with this outline rises: a strip becomes a round tube. Solves its membrane by over-relaxation. */
+/** The square of the height of a balloon with this outline. Solves its membrane by over-relaxation. */
 function inflate(field, width, height) {
 	const rise = new Float32Array(field.length)
 	const cells = []
@@ -238,7 +238,7 @@ function inflate(field, width, height) {
 	return rise
 }
 
-/** The photo, drawing or canvas inside a solid, as a page to print on it. */
+/** The photo, drawing or canvas to print on a solid. */
 async function printed(canvas) {
 	const found = canvas.querySelector('img, svg, canvas')
 	if (!found || found.localName === 'canvas') return found // a canvas is read at every moment
@@ -383,19 +383,18 @@ export async function build(canvases, { complain, named, home }) {
 	}
 	for (const [name, value] of Object.entries(NUMBERS)) register(name, value, complain)
 
-	const called = (canvas) => named(canvas).replace(/ ".*/s, '')
-	const pages = await Promise.all(canvases.map((canvas) => printed(canvas).catch((error) => void complain(called(canvas) + ': what is inside cannot be printed. ' + error.message))))
+	const blame = (canvas, message) => complain(named(canvas).replace(/ ".*/s, '') + ': ' + message)
+	const pages = await Promise.all(canvases.map((canvas) => printed(canvas).catch((error) => void blame(canvas, 'what is inside cannot be printed. ' + error.message))))
 
-	/** One solid ready to be drawn. */
 	const furnish = (canvas, page) => {
 		const { code, asks, prints, ticks } = translate(canvas.querySelector('script[type="x-shader/solid"]')?.textContent)
 		for (const [name, type] of asks) {
-			if (TAKEN.includes(name)) complain(called(canvas) + ': stage.move uses ' + name + ' for the canvas itself. Give uniform ' + name + ' another name')
+			if (TAKEN.includes(name)) blame(canvas, 'stage.move uses ' + name + ' for the canvas itself. Give uniform ' + name + ' another name')
 			else if (type === 'float') register(name, 0, complain)
-			else if (type !== 'vec3') complain(called(canvas) + ': uniform ' + type + ' ' + name + ' cannot come from the page. Use float for a number and vec3 for a color')
-			else if (!getComputedStyle(canvas).getPropertyValue('--' + name)) complain(called(canvas) + ': give --' + name + ' a color')
+			else if (type !== 'vec3') blame(canvas, 'uniform ' + type + ' ' + name + ' cannot come from the page. Use float for a number and vec3 for a color')
+			else if (!getComputedStyle(canvas).getPropertyValue('--' + name)) blame(canvas, 'give --' + name + ' a color')
 		}
-		if (prints && !canvas.querySelector('img, svg, canvas')) complain(called(canvas) + ': print() needs an img, svg or canvas inside this canvas')
+		if (prints && !canvas.querySelector('img, svg, canvas')) blame(canvas, 'print() needs an img, svg or canvas inside this canvas')
 		const { program, set } = compile(gl, code)
 		gl.useProgram(program)
 		gl.uniform1i(gl.getUniformLocation(program, 'el_dim'), 1)
@@ -419,12 +418,11 @@ export async function build(canvases, { complain, named, home }) {
 		try {
 			return [furnish(canvas, pages[index])]
 		} catch (error) {
-			complain(called(canvas) + ': ' + error.message.split('\n')[0].replace(/^ERROR: \d+:(\d+): /, 'shader line $1: '))
+			blame(canvas, error.message.split('\n')[0].replace(/^ERROR: \d+:(\d+): /, 'shader line $1: '))
 			return []
 		}
 	})
 
-	/** Everything a solid is told about one moment, or null while nobody can see it. */
 	const read = ({ canvas, item, asks, ticks }, time) => {
 		if (!canvas.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null
 		const style = getComputedStyle(canvas)
@@ -461,7 +459,7 @@ export async function build(canvases, { complain, named, home }) {
 
 	return {
 		read: (time) => rooms.map((room) => read(room, time)),
-		/** Prepares a frame from the readings at both ends of its shutter: what rests, and how far the rest goes, in pixels, if its numbers are places and angles. */
+		/** Compares both ends of the shutter: what rests, and how many pixels the rest may travel. */
 		expose(opens, closes) {
 			for (const [index, room] of rooms.entries()) {
 				const [one, two] = [opens[index], closes[index]]

@@ -16,7 +16,11 @@ It is what a stopped thumb sees, and often the cover. See it alone with `look.mj
 
 ## Another shape
 
-Copy the scene, change `data-size` and place things again. Anchored by name, the timing survives. A crop decides for you, and cuts the face. 1080×1350 suits feeds, 1920×1080 suits a page or a television. In a horizontal film a person can fill one side and the words the other.
+One scene can serve several. Change `data-size` and place things again, in a copy or under `main[data-size="1920x1080"]`. Anchored by name, the timing survives. The composition does not: `look.mjs` names elements and SVG shapes left outside. What a canvas paints needs your eyes. A crop cuts the face. 1080×1350 suits feeds, 1920×1080 suits a page or a television, where a person can fill one side and the words the other.
+
+## Flashes
+
+Keep to three a second over a large part of the frame, red above all: more can cause seizures. `look.mjs film.mp4` counts them in the finished film, not in the scene. It is a warning, not a medical test.
 
 ## Labels and permission
 
@@ -34,11 +38,4 @@ For color or voice repair, export a copy with the same start and length, update 
 
 ## Keep a log
 
-If the person wants to track results, keep one row per film in their log.
-
-```md
-| Date | Film | App | Who sends it to whom | What we expected | After a day | After a week | Learned |
-```
-
-- Write the expectation before publishing. The numbers come from the person's own statistics: sends, links, replies and follows first, likes last.
-- Change one thing between two films. Before a new idea read the last ten rows. When they contradict this skill, the rows win.
+If the person wants to track results, keep one row per film: date, app, who sends it to whom, what was expected before publishing, and the person's own numbers after a day and a week. Sends, links, replies and follows come first, likes last. Change one thing between two films. When the last ten rows contradict this skill, the rows win.

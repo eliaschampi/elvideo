@@ -1,5 +1,4 @@
 // Measures a scene from inside its page: what can be read, what is covered, what stands still. look.mjs runs it.
-/** Pictures of some frames at the size of a tile, whole or only one part of them. */
 window.photograph = async (frames, [width, height], part) => {
 	const plate = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')
 	plate.imageSmoothingQuality = 'high'
@@ -31,7 +30,7 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 	const step = Math.max(1, Math.round(fps / 6))
 	const samples = []
 	for (let frame = first; frame < last; frame += step) samples.push(frame)
-	const page = (wide, high) => Object.assign(document.createElement('canvas'), { width: wide, height: high }).getContext('2d', { willReadFrequently: true })
+	const page = (wide, high, often = true) => Object.assign(document.createElement('canvas'), { width: wide, height: high }).getContext('2d', { willReadFrequently: often })
 	const pixels = async (context, frame) => {
 		const { width: wide, height: high } = context.canvas
 		context.imageSmoothingQuality = 'high'
@@ -54,7 +53,7 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 		while (!owner.matches('.line') && getComputedStyle(owner).display.startsWith('inline') && owner.parentElement !== main) owner = owner.parentElement
 		return owner
 	}
-	/** Shows one moment and finds the text nodes it has: a scene may write a number anew every time. */
+	/** Shows one moment and finds its text nodes: a scene may write a number anew every time. */
 	const turn = (frame) => {
 		painted.round++
 		studio.seek(frame / fps)
@@ -75,7 +74,7 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 	const shape = (words) => words.replace(/\s+/g, '').replace(/\d+/g, '0') // a number that counts is one text
 	const spelled = (words) => shape(words).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 	const canvases = [...main.querySelectorAll('canvas:not([data-clip], [data-solid], [aria-hidden="true"])')]
-	/** Finds the texts of a canvas. Scenes paint by lines, words or letters, so what follows on one line is one text. */
+	/** Finds the texts of a canvas. What follows on one line is one text, painted by words or letters. */
 	function listen(canvas, index) {
 		const box = canvas.getBoundingClientRect()
 		if (!box.width) return // it only feeds a texture
@@ -115,7 +114,7 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 		}
 	}
 
-	/** How visible an element is now, how much its ancestors enlarge it and how many degrees they turn it. */
+	/** How visible an element is now, and how much it is enlarged and turned. */
 	function standing(element, known) {
 		if (element === main || !element) return { alpha: 1, scale: 1, turn: 0 }
 		if (known.has(element)) return known.get(element)
@@ -130,7 +129,7 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 
 	const pen = page(1, 1)
 	const inks = new Map()
-	/** What of a row is ink, from its top to its bottom, 0 to 1. The rest is room for accents and tails this text may not have. */
+	/** What of a row is ink, from top to bottom, 0 to 1. The rest is room for accents and tails. */
 	function ink(node) {
 		if (inks.get(node)?.data === node.data) return inks.get(node).share
 		const style = getComputedStyle(node.parentElement)
@@ -192,7 +191,7 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 		return box
 	}
 
-	// What is seen besides words. A box that holds a text is still that text, and a box as large as the frame is the ground.
+	// What is seen besides words. A box with a text is that text, and one as large as the frame is the ground.
 	const things = [...main.querySelectorAll('*')].filter((element) => {
 		if (element.closest('script, style, template, audio, defs, [data-rehearsal]')) return false
 		if (element.matches('svg, img, canvas')) return true
@@ -206,6 +205,10 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 			return box > 0.004 && (box < 0.9 || element.matches('svg, img, canvas')) && standing(element, known).alpha > 0.3
 		})
 	}
+	// A drawing made for another shape can stay outside for the whole film.
+	const absent = new Set([...things, ...main.querySelectorAll('svg :not(text, text *, defs *, clipPath *, mask *, pattern *, symbol *, marker *)')])
+	const shown = new Set()
+	const within = (rows) => covered(rows, [frameBox]) > Math.min(total(rows), width * height) * 0.05
 	const wordy = []
 	for (const frame of samples) {
 		await progress()
@@ -214,12 +217,23 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 		turn(frame)
 		for (const text of texts.values()) {
 			const now = measure(text)
-			if (!now.rows.length || covered(now.rows, [frameBox]) < total(now.rows) * 0.05) continue
+			if (!now.rows.length) continue
+			shown.add(text)
+			if (!within(now.rows)) continue
 			text.seen.push(frame)
 			if (next.has(text) && apart(now, next.get(text))) text.settled.push({ frame, ...now })
 		}
 		if (!seesThing()) wordy.push(frame)
+		const known = new Map()
+		for (const element of absent) {
+			const box = element.getBoundingClientRect()
+			if (!area(box) || standing(element, known).alpha < 0.3) continue
+			shown.add(element)
+			if (within([box])) absent.delete(element)
+		}
 	}
+	const lost = [...shown].filter((one) => (one.nodes ? !one.seen.length : absent.has(one) && !absent.has(one.parentElement))).map((one) => (one.nodes ? named(one) : studio.named(one)))
+	if (lost.length && !first && last === frames) lead(0, `${lost.slice(0, 4).join(', ')}${lost.length > 4 ? ` and ${lost.length - 4} more` : ''}: never in the frame. Place for this shape or take out`)
 	const alone = (wordy.length * step) / fps
 	if (texts.size > 2 && alone >= 3 && wordy.length > samples.length * 0.6 && !main.querySelector('script[type="x-shader/lens"], [data-rehearsal]')) lead(wordy[0], `words alone on a flat ground for ${alone.toFixed(1)} s. What does the viewer see happen?`)
 
@@ -260,7 +274,7 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 			if (other === text || other.owner.contains(text.owner) || text.owner.contains(other.owner)) continue
 			const pair = [text, other].map(named).sort().join(' and ')
 			if (overlaps.has(pair)) continue
-			// The same words in the same place are one text drawn in two parts. The box around a tilted text is larger than its letters.
+			// The same words in the same place are one text in two parts. A tilted text's box is larger than its letters.
 			const clash = text.settled.find((now) => !now.tilted && other.settled.some(({ frame, rows, words, tilted }) => frame === now.frame && !tilted && words !== now.words && covered(now.rows, rows) > Math.min(total(now.rows), total(rows)) * 0.2))
 			if (!clash) continue
 			overlaps.add(pair)
@@ -347,14 +361,14 @@ window.inspect = async ({ width, height, fps, frames, glance, first, last }) => 
 
 	// ---- Movement
 
-	// Every glance goes to one large picture that is read once at the end, because each reading stops the graphics card.
+	// Every glance goes to one large picture, read once: each reading stops the graphics card.
 	const [across, down] = glance
 	const rows = Math.min(samples.length, Math.floor(8000 / down))
-	const wall = Object.assign(document.createElement('canvas'), { width: across * Math.ceil(samples.length / rows), height: down * rows }).getContext('2d')
+	const wall = page(across * Math.ceil(samples.length / rows), down * rows, false)
 	wall.imageSmoothingQuality = 'high'
-	// Reduced by halves: in one step the browser skips dots, and a small thing that trembles is lost between them.
+	// Reduced by halves: in one step the browser skips dots, and loses a small thing that trembles.
 	const halves = []
-	for (let half = 2; width / half > across * 2; half *= 2) halves.push(Object.assign(document.createElement('canvas'), { width: Math.round(width / half), height: Math.round(height / half) }).getContext('2d'))
+	for (let half = 2; width / half > across * 2; half *= 2) halves.push(page(Math.round(width / half), Math.round(height / half), false))
 	const reduced = (picture) => halves.reduce((from, half) => {
 		half.drawImage(from, 0, 0, half.canvas.width, half.canvas.height)
 		return half.canvas

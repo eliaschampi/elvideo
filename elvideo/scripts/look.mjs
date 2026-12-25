@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// elvideo look: what a viewer would notice, in numbers and on one picture. A scene is measured before it is rendered, a film as a file.
+// elvideo look: what a viewer would notice, in numbers and on one picture, of a scene or a film.
 // Exit 0 after looking, 2 when it cannot. Leads do not fail: each one needs an answer, not always a change.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,7 +20,6 @@ Which image changes the meaning? What evidence remains at the end?
 Could another subject use the same action?
 Read every label and caption for spelling and sense.`
 
-/** How loud each moment is, for the drawing, and the quiet stretches. */
 function hear(samples, rate, from) {
 	const windows = Array.from(power(samples, rate / 20), Math.sqrt)
 	// Quiet means 40 dB under the loudest moment, because a scene is measured before its loudness is set.
@@ -42,7 +41,7 @@ function watch(glances, dots, step, from) {
 	const looks = Array.from({ length: Math.floor(glances.length / dots) }, (_, index) => glances.subarray(index * dots, (index + 1) * dots))
 	const gap = (one, two) => one.reduce((sum, value, index) => sum + Math.abs(value - two[index]), 0) / dots
 	const motion = looks.map((look, index) => (index ? gap(look, looks[index - 1]) : 0))
-	// The eighth dot that changes most: grain moves it by 3 at the most, and a phone that trembles by 5 or more. An average loses the phone.
+	// The eighth dot that changes most: grain up to .1 moves it by 3, a trembling phone by 5 or more. An average loses the phone.
 	const moves = looks.map((look, index) => index > 0 && look.map((value, dot) => Math.abs(value - looks[index - 1][dot])).sort().at(-8) > 3)
 	const leads = []
 	const mean = looks[0].reduce((sum, value) => sum + value, 0) / dots
@@ -54,6 +53,36 @@ function watch(glances, dots, step, from) {
 		since = index
 	}
 	return { motion, leads, loops: gap(looks[0], looks.at(-1)) < 6 }
+}
+
+/** More than three flashes in a second, after WCAG 2.3.1: opposite jumps of light, or saturated red, over a quarter of the picture. */
+function flashes(colors, dots, rate, from) {
+	const linear = Float32Array.from({ length: 256 }, (_, value) => (value / 255) ** 2.2)
+	const light = (red, green, blue) => 0.2126 * red + 0.7152 * green + 0.0722 * blue
+	const redness = (red, green, blue) => (red > 0.8 * (red + green + blue) ? red - green - blue : 0)
+	let [most, start] = [0, 0]
+	for (const [measure, jump] of [[light, 0.1], [redness, 0.0625]]) {
+		const [edge, way, swings] = [new Float32Array(dots), new Int8Array(dots).fill(1), []]
+		let last = 0
+		for (let frame = 0; frame < colors.length / 3 / dots; frame++) {
+			const turned = [0, 0] // dots that became darker, and lighter
+			for (let dot = 0; dot < dots; dot++) {
+				const place = (frame * dots + dot) * 3
+				const value = measure(linear[colors[place]], linear[colors[place + 1]], linear[colors[place + 2]])
+				const step = (value - edge[dot]) * way[dot]
+				if (step <= -jump && Math.min(value, edge[dot]) < 0.8) turned[(way[dot] *= -1) > 0 ? 1 : 0]++
+				else if (step <= 0) continue
+				edge[dot] = value
+			}
+			const side = turned[1] > turned[0] ? 1 : -1
+			if (Math.max(...turned) < dots / 4 || side === last) continue
+			last = side
+			swings.push(frame)
+			while (swings[0] <= frame - Math.round(rate)) swings.shift()
+			if (swings.length > most) [most, start] = [swings.length, swings[0]]
+		}
+	}
+	return most > 6 ? [[from + start / rate, `${Math.ceil(most / 2)} flashes in a second over a quarter of the picture or more. They can cause seizures: three at most`]] : []
 }
 
 const shots = (cuts, seconds, name = 'shot') => {
@@ -160,21 +189,23 @@ async function lookAtFilm(film, options, work) {
 		const crop = part ? `crop=${part[2]}:${part[3]}:${part[0]}:${part[1]},` : ''
 		const files = await each(moments, 4, async (time, index) => {
 			const file = join(work, `${index}.jpg`)
-			await ffmpeg(['-v', 'error', ...DECODE, '-ss', String(Math.max(0, time - 0.5 / info.rate)), '-i', film, '-frames:v', '1', '-vf', `${crop}scale=${wide}:${high}:flags=area:out_color_matrix=bt601:out_range=pc`, '-q:v', '3', '-y', file])
+			await ffmpeg(['-v', 'error', ...DECODE, '-ss', String(Math.max(0, Math.min(time, info.shown - 1 / info.rate) - 0.5 / info.rate)), '-i', film, '-frames:v', '1', '-vf', `${crop}scale=${wide}:${high}:flags=area:out_color_matrix=bt601:out_range=pc`, '-q:v', '3', '-y', file])
 			return { file, label: `${time.toFixed(2)} s` }
 		})
 		return { files, columns, wide }
 	}
 	const format = `${info.seconds.toFixed(2)} s, ${info.width}x${info.height}, ${Number(info.rate.toFixed(2))} fps, ${info.codec}, ${(statSync(film).size / 1e6).toFixed(1)} MB`
 	if (options.close) return { facts: [format, CLOSE], ...(await photograph(times)), leads: [] }
+	const colors = join(work, 'colors')
 	const only = ['-ss', String(from), '-t', String(to - from)]
 	const [watched, listened, spoken] = await Promise.all([
-		ffmpeg(['-hide_banner', ...DECODE, ...only, '-i', film, '-filter_complex', `[0:v]split[one][two];[one]scale=320:-2,scdet=threshold=10,blackdetect=d=0.15:pix_th=0.08[shots];[two]fps=${RATE},scale=${across}:${down}:flags=area,format=gray[glances]`, '-map', '[shots]', '-f', 'null', '-', '-map', '[glances]', '-f', 'rawvideo', 'pipe:1']),
+		ffmpeg(['-hide_banner', ...DECODE, ...only, '-i', film, '-filter_complex', `[0:v]split=3[one][two][three];[one]scale=320:-2,scdet=threshold=10,blackdetect=d=0.15:pix_th=0.08[shots];[two]fps=${RATE},scale=${across}:${down}:flags=area,format=gray[glances];[three]fps=${info.rate},scale=${across}:${down}:flags=area,format=rgb24[colors]`, '-map', '[shots]', '-f', 'null', '-', '-map', '[glances]', '-f', 'rawvideo', 'pipe:1', '-map', '[colors]', '-f', 'rawvideo', colors]),
 		info.sound ? ffmpeg(['-hide_banner', ...only, '-i', film, '-af', 'ebur128=peak=true,aresample=16000', '-ac', '1', '-f', 'f32le', 'pipe:1']) : null,
 		info.sound && options.speech ? words(film, options.language).catch((error) => (error instanceof Problem ? null : raise(error.stack))) : null,
 	])
 	const { motion, leads, loops } = watch(watched.stdout, across * down, 1 / RATE, from)
-	// Consecutive detections within one wipe describe a single boundary.
+	leads.push(...flashes(readFileSync(colors), across * down, info.rate, from))
+	// Detections close together are one wipe.
 	const cuts = [...watched.stderr.matchAll(/lavfi\.scd\.time: ?([\d.]+)/g)].map(([, time]) => from + Number(time))
 		.filter((time, index, all) => !index || time - all[index - 1] > 0.1)
 	for (const [, start, length] of watched.stderr.matchAll(/black_start:([\d.]+) black_end:[\d.]+ black_duration:([\d.]+)/g)) leads.push([from + Number(start), `black for ${Number(length).toFixed(1)} s`])

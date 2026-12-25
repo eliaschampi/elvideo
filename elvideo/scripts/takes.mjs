@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// elvideo takes: reads recordings so that nobody has to watch them. Speech comes out as phrases with cut points, pictures as one sheet with their times.
+// elvideo takes: reads recordings: speech as phrases with cut points, pictures as one sheet with their times.
 // Speech needs a Mac with macOS 26. What it learned is kept, so a second run is quick.
 import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,13 +22,12 @@ async function moments(file) {
 	return answer.map((moment) => ({ ...moment, picture: join(folder, moment.picture) }))
 }
 
-/** The sharpest picture of each equal part of the recording. */
 function pick(list, count, seconds) {
 	const parts = Array.from({ length: count }, (_, index) => list.filter(({ time }) => time >= (seconds * index) / count && time < (seconds * (index + 1)) / count))
 	return parts.filter((part) => part.length).map((part) => part.reduce((best, moment) => (moment.blur < best.blur ? moment : best)))
 }
 
-/** Taps, clicks and other sudden sounds of a recording nobody speaks in. They are cut points and music. */
+/** Taps, clicks and other sudden sounds of a recording without speech: cut points and music. */
 async function hits(file) {
 	const samples = await listen(file, '-af', 'highpass=f=120')
 	const found = []

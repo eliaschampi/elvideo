@@ -34,7 +34,7 @@ try {
 	const { voice, music, words, size, fps, language } = values
 	if (words && !voice) raise('--words needs --voice')
 	tongue(language)
-	if (!/^\d+x\d+$/.test(size) || !size.split('x').every(n => n >= 128 && n <= 7680 && n % 4 === 0)) raise('use dimensions from 128 to 7680, both multiples of four, e.g. 1080x1920')
+	if (!/^\d+x\d+$/.test(size) || !size.split('x').every((n, side) => n >= 128 && n <= 7680 && n % (side ? 2 : 4) === 0)) raise('use 128 to 7680, with a width that is a multiple of four and an even height, e.g. 1080x1920')
 	if (!/^\d+$/.test(fps) || fps < 1 || fps > 120) raise('use 1 to 120 whole frames per second')
 	const path = (name) => {
 		if (!statSync(name, { throwIfNoEntry: false })?.isFile()) raise(`no file ${name}`)

@@ -10,7 +10,7 @@ const ASSETS = join(dirname(fileURLToPath(import.meta.url)), '../../assets')
 // The browser knows pictures and fonts by their first bytes.
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' }
 
-/** The frames of one clip as pictures, at the size the scene needs. Kept until the recording or the cut changes. Speed 0 holds one frame. */
+/** The frames of one clip at the size the scene needs, kept until the recording or the cut changes. Speed 0 holds one. */
 async function clip(file, { from, speed, fps, count, width, height, zoom, cutout }) {
 	const source = await probe(file)
 	if (!source.width) raise(`${basename(file)} has no picture`)
@@ -82,7 +82,7 @@ export async function serve(scene, receive = async () => {}, progress = () => {}
 			for (const { folder: name } of made) folders.set(name, await once('frames', name, () => raise('the frames disappeared')))
 			return JSON.stringify(made)
 		},
-		// Where the faces are in each recording at each time. Nothing where the system has no eyes for it.
+		// Where the faces are at each time. Nothing where the system cannot see them.
 		'@faces': async (query, body) => JSON.stringify(await each(JSON.parse(body), 2, async ({ src, at }) => {
 			const seen = await faces(media(src), at)
 			return seen && at.map((second) => seen.find(([when]) => when === second)?.[1] ?? [])

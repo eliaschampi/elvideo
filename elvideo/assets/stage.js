@@ -73,7 +73,7 @@
 
 	// ---- When everything happens
 
-	// "cat", "cat+.2", "cat.pushes", "cat.no:2-.1": an element or a beat, one of its words, which one when it repeats, and an offset.
+	// "cat", "cat+.2", "cat.pushes", "cat.no:2-.1": an element or beat, its word, which repeat, and an offset.
 	const NAME = /^([\w-]+)(?:(?<!-)\.([\p{L}\p{M}\p{N}_]+)(?::(\d+))?)?\s*([+-].*)?$/u
 	/** The second a name stands for, or why there is none. */
 	function anchor(text) {
@@ -215,7 +215,7 @@
 	}
 
 	const span = (name, text) => make('span', { className: name, textContent: text })
-	/** Puts one timed span per word into an element. Times count from the start of the item that holds it. *Stars* mark the word that matters. */
+	/** Puts one timed span per word into an element, timed from its item. *Stars* mark the word that matters. */
 	function speak(element, words, times, origin) {
 		element.replaceChildren(...words.flatMap((word, index) => {
 			const part = span(/^[^\p{L}\p{N}]*\*.+\*[^\p{L}\p{N}]*$/u.test(word) ? 'word key' : 'word', word.replaceAll('*', ''))
@@ -225,7 +225,7 @@
 		}))
 	}
 
-	/** data-captions: lines that come and go with the voice. data-spoken: a text whose words arrive when they are said and stay. */
+	/** data-captions: lines that come and go with the voice. data-spoken: words arrive when said and stay. */
 	async function listen() {
 		const holders = main.querySelectorAll('[data-captions], [data-spoken]')
 		if (!holders.length) return
@@ -284,7 +284,7 @@
 		}
 	}
 
-	/** With a voice, each beat starts on its first word. Beats without words take the pauses, or follow the voice at the end. */
+	/** With a voice, each beat starts on its first word. Wordless beats take the pauses, or the end. */
 	function follow(list, heard, voiceEnd) {
 		const words = list.flatMap((beat) => beat.words)
 		const used = new Set()
@@ -364,13 +364,13 @@
 		if (undrawn.length) doubts.push([beats.get(undrawn[0].id).at, `still the gray rehearsal: ${undrawn.map(({ id }) => id).join(', ')}. Draw each in its own <section id="${undrawn[0].id}">, or restyle the template and leave data-each empty`])
 	}
 
-	/** Physics that can be rewound. start is the first state, step(state, dt, t) changes it. Answers with the state at any second. */
+	/** Physics that can be rewound: start is the first state, step(state, dt, t) changes it. */
 	function simulate(start, step, rate = 120) {
 		const kept = [structuredClone(typeof start === 'function' ? start() : start)]
 		let state = structuredClone(kept[0])
 		let done = 0
 		const advance = (of, dt) => {
-			// Chance inside a step depends on which step it is, so it is the same however the film is walked.
+			// Chance depends on the step, so it is the same however the film is walked.
 			const [luck, before] = [Math.random, seed]
 			seed = Math.imul(done + 1, 0x9e3779b1)
 			step(of, dt, done / rate)
@@ -393,7 +393,6 @@
 		}
 	}
 
-	/** Prepares what stage.move promised, once every name has its second. */
 	function rig() {
 		for (const { target, stops } of moves) {
 			const element = typeof target === 'string' ? document.querySelector(target) : target
@@ -433,12 +432,9 @@
 			hooks.push({ item: items[0], draw(time) {
 				const now = {}
 				for (const [name, track] of tracks) now[name] = sample(track, time)
-				const { x, y, scale, rotate, opacity, ...rest } = now
+				const { x, y, ...rest } = now
 				if (x !== undefined || y !== undefined) element.style.translate = `${x ?? 0}px ${y ?? 0}px`
-				if (scale !== undefined) element.style.scale = scale
-				if (rotate !== undefined) element.style.rotate = `${rotate}deg`
-				if (opacity !== undefined) element.style.opacity = opacity
-				for (const [name, amount] of Object.entries(rest)) element.style.setProperty(`--${name}`, amount)
+				for (const [name, amount] of Object.entries(rest)) element.style.setProperty(name in usual ? name : `--${name}`, name === 'rotate' ? `${amount}deg` : amount)
 			} })
 		}
 	}
@@ -463,7 +459,7 @@
 
 	// ---- Footage
 
-	/** Every video becomes a canvas that shows exactly the frame of its time, cut out from its background when asked. */
+	/** Every video becomes a canvas with the exact frame of its time, cut out when asked. */
 	async function develop() {
 		const takes = items.filter(({ element }) => element.matches('canvas[data-clip]'))
 		const answers = takes.length ? await (await ask('@clips', takes.map(({ element, at, end, from, speed }) => ({
@@ -558,6 +554,13 @@
 		gain.gain.exponentialRampToValueAtTime(1e-4, start + length)
 		source.connect(gain).connect(out)
 	}
+	/** A body that is hit: its note falls while it fades. */
+	const blow = (audio, out, at, type, [from, to, fall], level, length) => {
+		const body = tone(audio, type, at, length)
+		decay(body.frequency, from, to, at, fall)
+		shaped(audio, body, out, level, at, length)
+	}
+	const pitch = (note) => 440 * 2 ** ((note - 69) / 12)
 	/** A held chord that crosses into the next one over a quarter of its length. Notes are semitones, 60 is middle C. */
 	function pad(audio, out, at, length, notes, level = 0.2) {
 		const edge = Float32Array.from({ length: 33 }, (_, index) => (level / notes.length) * Math.sin((Math.PI * index) / 64))
@@ -567,7 +570,7 @@
 		hand.connect(filter(audio, 'lowpass', 1100, 0.4)).connect(out)
 		for (const note of notes) for (const side of [-1, 1]) {
 			const voice = tone(audio, 'triangle', at, length * 1.25)
-			voice.frequency.value = 440 * 2 ** ((note - 69) / 12)
+			voice.frequency.value = pitch(note)
 			voice.detune.value = side * 5
 			voice.connect(new StereoPannerNode(audio, { pan: side * 0.5 })).connect(hand)
 		}
@@ -575,21 +578,13 @@
 	/** Sounds made from physics instead of files, each one on its own frame. */
 	const SOUNDS = {
 		tick: (audio, out, at) => shaped(audio, noise(audio, at, 0.03).connect(filter(audio, 'bandpass', 3400, 1.5)), out, 0.9, at, 0.03),
-		pop(audio, out, at) {
-			const body = tone(audio, 'sine', at, 0.12)
-			decay(body.frequency, 620, 170, at, 0.07)
-			shaped(audio, body, out, 0.5, at, 0.11)
-		},
+		pop: (audio, out, at) => blow(audio, out, at, 'sine', [620, 170, 0.07], 0.5, 0.11),
 		thud(audio, out, at) {
-			const body = tone(audio, 'sine', at, 0.4)
-			decay(body.frequency, 150, 44, at, 0.13)
-			shaped(audio, body, out, 0.95, at, 0.38)
+			blow(audio, out, at, 'sine', [150, 44, 0.13], 0.95, 0.38)
 			shaped(audio, noise(audio, at, 0.06).connect(filter(audio, 'lowpass', 700)), out, 0.5, at, 0.06)
 		},
 		snap(audio, out, at) {
-			const body = tone(audio, 'triangle', at, 0.06)
-			decay(body.frequency, 1500, 320, at, 0.04)
-			shaped(audio, body, out, 0.35, at, 0.06)
+			blow(audio, out, at, 'triangle', [1500, 320, 0.04], 0.35, 0.06)
 			shaped(audio, noise(audio, at, 0.04).connect(filter(audio, 'highpass', 2400)), out, 0.45, at, 0.035)
 		},
 		/** Loudest in the middle, so it belongs to the fastest frame of the movement. */
@@ -614,18 +609,17 @@
 		},
 		bell: (audio, out, at, note = 78) => [1, 2.76, 5.4, 8.93].forEach((partial, index) => {
 			const body = tone(audio, 'sine', at, 1.8)
-			body.frequency.value = 440 * 2 ** ((note - 69) / 12) * partial
+			body.frequency.value = pitch(note) * partial
 			shaped(audio, body, out, 0.22 / (index + 1), at, 1.7 / (index + 1))
 		}),
 	}
 
-	/** The power of a recording in each stretch of so many samples. */
 	const power = (buffer, step) => {
 		const data = buffer.getChannelData(0)
 		return Float32Array.from({ length: Math.ceil(data.length / step) }, (_, index) => data.subarray(index * step, (index + 1) * step).reduce((sum, value) => sum + value ** 2, 0) / step)
 	}
 
-	/** Where the voice is, every 20 ms, from 0 to 1. Opens a little early and closes slowly. In a loop the end knows what comes next. */
+	/** Where the voice is, every 20 ms, from 0 to 1. Opens early and closes slowly. A loop's end knows what comes next. */
 	function presence(buffer, loops) {
 		const level = Array.from(power(buffer, RATE / 50), (value) => (value > 1.44e-4 ? 1 : 0))
 		const ahead = loops ? [...level, ...level.slice(0, 7)] : level
@@ -636,7 +630,7 @@
 		return ride()
 	}
 
-	/** Rides the fader: quiet words up, loud ones down, 7 dB at most, and the noise between them left alone. */
+	/** Rides the fader: quiet words up, loud ones down, 7 dB at most, never the noise between. */
 	function ridden(buffer) {
 		let hand = 1
 		const forward = power(buffer, RATE / 50).map((_, index, all) => {
@@ -644,7 +638,7 @@
 			if (near.length > 4) hand += (Math.min(2.2, Math.max(0.45, (0.11 / Math.sqrt(near.reduce((sum, value) => sum + value, 0) / near.length)) ** 0.8)) - hand) * 0.12
 			return hand
 		})
-		// Smoothed in both directions, so the hand is already there when the loud word comes.
+		// Smoothed both ways, so the hand is there when the loud word comes.
 		for (let index = forward.length - 2; index >= 0; index--) forward[index] += (forward[index + 1] - forward[index]) * 0.88 * 0.5
 		return forward
 	}
@@ -681,7 +675,7 @@
 			source.start(at)
 			source.stop(stops)
 		}
-		/** Brings each recording to the same strength, however far the microphone was. */
+		/** Brings each recording to the same strength. */
 		const evened = (buffer) => {
 			const parts = power(buffer, 4800).subarray(0, Math.floor(buffer.length / 4800)).filter((value) => value > 3e-5)
 			const strength = Math.sqrt(parts.reduce((sum, part) => sum + part, 0) / (parts.length || 1))
@@ -712,7 +706,7 @@
 			if (recordings[index] && element.dataset.duck !== undefined) lane(desk, index, under(element.dataset.duck || 12), 0.55)
 		})
 		for (const { write, duck } of scores) await write(desk, under(duck), { ...SOUNDS, tone, noise, shaped, pad, sample: (src, from, length) => record(src, from, length) })
-		// The same small room for every effect keeps them in one place.
+		// One small room keeps every effect in one place.
 		const room = new ConvolverNode(desk, { buffer: (() => {
 			const buffer = desk.createBuffer(2, RATE * 0.45, RATE)
 			for (const side of [0, 1]) buffer.getChannelData(side).forEach((_, index, data) => (data[index] = (Math.random() * 2 - 1) * Math.exp(-index / (RATE * 0.07))))
@@ -748,7 +742,7 @@
 		return pressed(whole)
 	}
 
-	/** Holds the loud moments. Chrome's compressor starts closed and answers 6 ms late: it hears half a second of silence first, and what it adds is cut off. */
+	/** Holds the loud moments. Chrome's compressor starts closed and 6 ms late: it hears half a second of silence first, cut off later. */
 	async function pressed(whole) {
 		const lead = RATE / 2
 		const late = 0.006 * RATE
@@ -761,7 +755,6 @@
 		return whole
 	}
 
-	/** Left and right by turns, as plain numbers. */
 	function woven(buffer) {
 		const both = new Float32Array(buffer.length * 2)
 		for (const side of [0, 1]) buffer.getChannelData(side).forEach((value, index) => (both[index * 2 + side] = value))
@@ -802,7 +795,7 @@
 		}
 		color = vec4(c, 1);
 	}`
-	// Four samples travel in each pixel: first the full-size brightness, then color at half size, as video stores them.
+	// Four samples travel in each pixel: brightness at full size, then color at half, as video stores them.
 	const PACK = `${COMMON}
 	vec3 pixel(vec2 p) { return texture(frame, p / size).rgb; }
 	const vec3 LUMA = vec3(.2126, .7152, .0722);
@@ -898,7 +891,7 @@
 			}, 0))
 		}
 
-		/** Exposes one frame. A still page needs one look; a fast one as many as its longest step asks for. */
+		/** Exposes one frame: one look if still, as many as its longest step needs if not. */
 		async function shoot(frame, blurred = true) {
 			const time = frame / fps
 			await Promise.all(clips.map((clip) => clip.ready(frame)))
@@ -963,7 +956,7 @@
 			}
 			await Promise.all(travelling)
 		}
-		/** One finished frame as a canvas that can be drawn elsewhere, before the next await. Measures go without grain, which looks like movement. */
+		/** One finished frame as a canvas, to be drawn before the next await. Measures go without grain, which looks like movement. */
 		async function still(frame, blurred) {
 			const values = await shoot(frame, blurred)
 			onto(null)
@@ -1034,7 +1027,7 @@
 		;[width, height] = (main.dataset.size ?? '1080x1920').split('x').map(Number)
 		fps = Number(main.dataset.fps ?? 30)
 		if (!(Number.isFinite(fps) && fps > 0)) throw new Error('data-fps must be a positive frame rate')
-		if (!(width > 0 && height > 0 && width % 4 === 0 && height % 4 === 0)) throw new Error(`data-size: ${width}x${height} must be multiples of 4`)
+		if (!(width > 0 && height > 0 && width % 4 === 0 && height % 2 === 0)) throw new Error(`data-size: ${width}x${height} needs a width that is a multiple of 4 and an even height`)
 		Object.assign(main.style, { width: `${width}px`, height: `${height}px` })
 		for (const video of main.querySelectorAll('video')) {
 			const canvas = make('canvas')
@@ -1098,7 +1091,7 @@
 		spring,
 		/** The same spring for scripts: takes progress from 0 to 1 and gives how far it got. */
 		ease,
-		/** The second at which a named element, a beat or one of its words starts, for stage.on and stage.score. */
+		/** The second at which a named element, beat or word starts. */
 		at(id) {
 			if (!items) throw new Error(`stage.at('${id}') is not known until the film is planned. Ask inside stage.on or stage.score, or give the name itself to stage.move`)
 			const { at, why } = anchor(id)
@@ -1107,12 +1100,12 @@
 			if (!element) throw new Error(`stage.at: ${id.includes('.') ? why : `nothing here is called ${id}`}`)
 			return home(element).at
 		},
-		/** Takes one element through the film: [when, { x, y, scale, rotate, opacity, anything }, seconds, bounce]. Other names become CSS variables. 'fall' as the bounce gathers speed and stops dead. */
+		/** Takes one element through stops: [when, { x, y, scale, rotate, opacity, anything }, seconds, bounce]. Other names become CSS variables. */
 		move(target, stops) {
 			moves.push({ target, stops })
 		},
 		simulate,
-		/** Draws something at every moment. Time counts from the start of the section that holds the script. */
+		/** Draws at every moment. Time counts from the start of the script's section. */
 		on(draw, element = document.currentScript?.parentElement) {
 			hooks.push({ draw, element })
 		},
@@ -1133,8 +1126,8 @@
 			seek,
 			named,
 			items: () => items,
-			roll: (first, last, blurred) => film.roll(first, last, blurred),
-			still: (frame, blurred) => film.still(frame, blurred),
+			roll: (...how) => film.roll(...how),
+			still: (...how) => film.still(...how),
 			async sound() {
 				const buffer = await mix()
 				if (buffer) await ask('@mix', woven(buffer))

@@ -13,7 +13,7 @@ export function pauses(samples, rate) {
 	const found = []
 	let since = 0
 	for (let index = 0; index <= loud.length; index++) {
-		// One loud hundredth inside a pause is a click of the tongue, not a word.
+		// One loud hundredth inside a pause is a click, not a word.
 		if (index < loud.length && (loud[index] < bar || (loud[index - 1] < bar && loud[index + 1] < bar))) continue
 		if (index - since >= 10) found.push([since / 100, index / 100])
 		since = index + 1
@@ -21,7 +21,7 @@ export function pauses(samples, rate) {
 	return found
 }
 
-/** Transcribers glue each word to the next one. Gives every pause back to the border it belongs to, so words start and end where they sound. */
+/** Transcribers glue each word to the next. Gives every pause back, so words start and end where they sound. */
 export function settle(words, quiet) {
 	const settled = words.map((word) => [...word])
 	for (const [from, to] of quiet) {

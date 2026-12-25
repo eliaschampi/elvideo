@@ -20,6 +20,15 @@ On 24 December 2026 four agents made a film from the same open brief, thanking t
 | What made room for it | Lines the review already prints, pointers the start table already gives, and a ban that contradicted the stage's own sounds. The package limit went from 256 to 264 KB with the owner's permission. The other limits stay. |
 | Defects found on the way | Chromium showed only the first of several canvases in separate boxes, so each one now has its own `contain: paint`. A JPEG used as a still clip failed because ffmpeg skipped its only frame. Film grain passed for movement, so the review missed stretches where nothing moves. |
 
+## What changed in 0.4.3
+
+- Flashes. `look.mjs` counts them in a finished film after [WCAG 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html): opposite jumps of light or of saturated red over a quarter of the frame, more than three in a second. Before, a full white strobe at ten a second gave no lead. It simplifies the area rule and certifies nothing. A scene that is not rendered yet is not counted.
+- Shape. An element, a text or an SVG shape that never enters the frame is named. Before, a vertical scene changed to 1920×1080 could lose its subject with no lead. What a canvas paints outside is still not seen.
+- Size. 1080×1350 was recommended by the delivery guide and refused by the stage. The width has to be a multiple of four and the height only even.
+- A film whose sound outlasts its picture by a few hundredths stopped the review. It now looks at the last frame there is.
+- Movement. Grain up to .1 is told from movement. At .2 a still film passes as moving.
+- Films without a story have a place in the direction guide: first touch, fullest moment, rest.
+
 ## What changed in 0.4.2
 
 An outside review read the guides without running them. It quoted two lines that judged a film by its force and by its light. Read again from start to end, the guides held more tastes written as rules.

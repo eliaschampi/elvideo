@@ -10,7 +10,7 @@ import { serve, studio } from './lib/studio.mjs'
 
 const LOUDNESS = -14 // LUFS. Phones play it without turning it down.
 const PEAK = 0.79 // -2 dB, so the peaks AAC adds stay under -1 dBTP
-// At 192k ffmpeg's encoder put a burst of its own beside some low blows, up to 1.8 dB. Without noise substitution, 256k added none in 50 trials.
+// At 192k ffmpeg's encoder added bursts beside low blows, up to 1.8 dB. 256k without noise substitution added none in 50 trials.
 const AAC = ['-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-ar', '48000']
 
 const TAGS = ['-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
@@ -22,7 +22,7 @@ async function level(sound, seconds) {
 	const { stderr } = await ffmpeg(['-hide_banner', ...MIX, sound, '-af', 'ebur128', '-f', 'null', '-'])
 	const loudness = Number(stderr.match(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:)/)?.[1] ?? -70)
 	const gain = loudness < -60 ? 0 : Math.min(30, LOUDNESS - loudness)
-	// The limiter looks 2 ms ahead and hands everything over that late, so that much is added at the end and taken from the beginning.
+	// The limiter answers 2 ms late, so that much is added at the end and taken from the beginning.
 	const limiter = `aresample=192000,apad=pad_len=384,alimiter=limit=${PEAK}:level=false:attack=2:release=60,atrim=start_sample=384,asetpts=N/SR/TB,aresample=48000`
 	return `volume=${gain.toFixed(2)}dB,${limiter},afade=t=in:d=${EDGE}:curve=hsin,afade=t=out:st=${seconds - EDGE}:d=${EDGE}:curve=hsin`
 }
@@ -51,7 +51,7 @@ async function film(scene, target, { draft, from, to }) {
 	})
 	let next = 0
 	let writing = Promise.resolve()
-	/** Frames can arrive out of order. Each answer waits until its frame is written, which keeps the page from running ahead. */
+	/** Frames can arrive out of order. Each answer waits for its frame, so the page never runs ahead. */
 	const receive = (path, bytes) => {
 		if (path === '@mix') return void writeFileSync(sound, bytes)
 		const written = new Promise((done, failed) => waiting.set(Number(path.split('/')[1]), { bytes, done, failed }))

@@ -1,11 +1,11 @@
-// elvideo glass: an element becomes a thick sheet of glass over whatever the page shows behind it. What it holds stays sharp.
+// elvideo glass: an element becomes thick glass over what is behind it. What it holds stays sharp.
 // stage.js loads this file when the page has a [data-glass]. How to use it: references/interface.md.
 import { NUMBERS, register } from './solid.js'
 
 const THICK = 0.9 // the flat part under the round edge, in widths of that edge
 const PRISM = [0.93, 1, 1.07] // red bends less than blue
 
-/** How far sideways a ray travels inside the sheet, in widths of the edge. depth goes from 0, the rim, to 1, where the sheet turns flat. */
+/** How far sideways a ray travels, in widths of the edge. depth goes from 0, the rim, to 1, where the sheet is flat. */
 function shift(depth) {
 	const rest = 1 - depth
 	const high = Math.sqrt(1 - rest * rest)
@@ -14,7 +14,7 @@ function shift(depth) {
 }
 const MOST = shift(0)
 
-/** Where each point takes its light from, as a picture: the way in red and green, and in blue how much of the sheet is frosted there. */
+/** Where each point takes its light from: the way in red and green, the frost in blue. */
 function chart(width, height, corners, edge) {
 	const page = Object.assign(document.createElement('canvas'), { width, height })
 	const pen = page.getContext('2d')
@@ -30,7 +30,7 @@ function chart(width, height, corners, edge) {
 			const out = [Math.max(wide + round, 0) * Math.sign(across), Math.max(high + round, 0) * Math.sign(down)]
 			const share = depth >= edge ? 0 : shift(Math.max(0, depth) / edge) / MOST / (Math.hypot(...out) || 1)
 			const calm = Math.min(1, Math.max(0, (depth / edge - 0.4) / 0.6))
-			// A picture has 256 steps for the way. Each point rounds its own way, so they do not show as teeth.
+			// Each point rounds its own way, so the 256 steps do not show as teeth.
 			const loose = ((52.9829189 * ((x * 0.06711056 + y * 0.00583715) % 1)) % 1) - 0.5
 			sheet.data.set([127.5 - 127.5 * out[0] * share + loose, 127.5 - 127.5 * out[1] * share + loose, 255 * calm * calm * (3 - 2 * calm), 255], place)
 		}
@@ -56,7 +56,7 @@ function screened(element) {
 	return null
 }
 
-/** Prepares every sheet of the page and answers with what has to be done at each moment: --bend, --frost and the light can all move. */
+/** Prepares every sheet and answers with what to do at each moment: --bend, --frost and the light can move. */
 export function build(elements, { complain, named }) {
 	for (const [name, value] of Object.entries({ bend: 1, frost: 9, 'light-side': NUMBERS['light-side'], 'light-high': NUMBERS['light-high'] })) register(name, value, complain)
 	const shelf = node('defs')

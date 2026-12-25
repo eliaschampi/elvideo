@@ -1,4 +1,4 @@
-// Puts many moments on one picture: tiles with their times, and under them what a score shows, movement, sound, cuts and texts.
+// Puts many moments on one picture: tiles with their times, and under them movement, sound, cuts and texts.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,7 +7,7 @@ import { openPage } from './machine.mjs'
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt()};`)
 
-/** Four rows on the same clock: when each text shows, how much moves, how loud it is, and a line at every cut. */
+/** Rows on one clock: texts, movement, loudness, and a line at every cut. */
 export function strip({ seconds, from = 0, motion, step, levels, cuts, texts }, width) {
 	const [TEXT, MOVE, SOUND, HIGH] = [22, 52, 46, 136]
 	const x = (time) => (((time - from) / seconds) * width).toFixed(1)
@@ -32,7 +32,6 @@ export function strip({ seconds, from = 0, motion, step, levels, cuts, texts }, 
 		${marks.map((mark) => `<text x="${Math.max(2, Math.min(width - 24, x(mark)))}" y="${HIGH - 4}" fill="#bbb">${Number(mark.toFixed(1))}</text>`).join('')}</svg>`
 }
 
-/** Lays the pictures out in rows and photographs the page. Each picture is a file with a label. */
 export async function sheet(target, pictures, { columns, wide, below = '' }) {
 	const folder = mkdtempSync(join(tmpdir(), 'elvideo-sheet-'))
 	try {
